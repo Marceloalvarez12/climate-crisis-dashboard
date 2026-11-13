@@ -1,12 +1,11 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useRef } from "react"
 import dynamic from "next/dynamic"
 import { MapPin, Layers, Eye } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { mutate } from "swr"
 import { dispatchResourceWithLifecycle, restoreResourceTimersOnMount } from "@/hooks/use-resource-lifecycle"
-import { patchIncidente } from "@/lib/api"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -44,10 +43,10 @@ const INCIDENT_TYPES: Array<{ value: IncidentType; label: string }> = [
 ]
 
 const SEVERITY_LEGENDS = [
-  { label: "Critical", color: "bg-primary" },
-  { label: "High",     color: "bg-accent" },
-  { label: "Medium",   color: "bg-yellow-500" },
-  { label: "Low",      color: "bg-success" },
+  { label: "Crítica", color: "bg-primary" },
+  { label: "Alta",     color: "bg-accent" },
+  { label: "Media",   color: "bg-yellow-500" },
+  { label: "Baja",      color: "bg-success" },
 ]
 
 // ---------------------------------------------------------------------------
@@ -55,6 +54,8 @@ const SEVERITY_LEGENDS = [
 // ---------------------------------------------------------------------------
 
 export function CrisisMap() {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const openedIncidentRef = useRef<string | null>(null)
   const [isClient, setIsClient] = useState(false)
   const [leafletCssLoaded, setLeafletCssLoaded] = useState(false)
   const [selectedIncident,   setSelectedIncident]   = useState<Incident | null>(null)
@@ -69,11 +70,17 @@ export function CrisisMap() {
   const [selectedCounts,     setSelectedCounts]     = useState<Record<string, number>>({})
 
   // ── Data ──────────────────────────────────────────────────────────────────
-  const { incidents: dbIncidents } = useIncidents(viewMode)
+  const { incidents: dbIncidents, error: incidentError, mutate: refreshIncidents } = useIncidents(viewMode)
   const { data: dbRecursos, mutate: mutateRecursos }        = useResources()
 
   // All incidents come from the database (real + respawned)
   const incidents: Incident[] = dbIncidents
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("incidente")
+    if (!id || openedIncidentRef.current === id || !containerRef.current?.getClientRects().length) return
+    const incident = dbIncidents.find(item => item.id === id)
+    if (incident) { openedIncidentRef.current = id; setSelectedIncident(incident) }
+  }, [dbIncidents])
 
   const resourceGroups = useMemo(() => {
     if (!dbRecursos) return []
@@ -211,7 +218,6 @@ export function CrisisMap() {
     try {
       await dispatchSelectedResources(incidenteId, idsToDispatch, {
         dispatch: (incidentId, resourceId) => dispatchResourceWithLifecycle(incidentId, resourceId),
-        markAttended: (incidentId) => patchIncidente(incidentId, { estado: "atendido" }),
       })
     } finally {
       setDeployingResources(false)
@@ -221,13 +227,14 @@ export function CrisisMap() {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="relative flex h-full w-full flex-col overflow-visible rounded-lg border border-border bg-card">
+    <div ref={containerRef} className="relative flex h-full w-full flex-col overflow-visible rounded-lg lg:overflow-hidden border border-[#30373c] bg-[#0f1417] shadow-[0_8px_24px_rgba(0,0,0,.16)]">
+      {incidentError && <div role="alert" className="border-b border-red-400/30 bg-red-400/10 p-3 text-xs text-red-200">No se pudieron consultar los incidentes. No se puede confirmar que el mapa esté actualizado.<button onClick={() => void refreshIncidents()} className="ml-2 underline">Reintentar carga del mapa</button></div>}
       {/* ── Map header ─────────────────────────────────────────────── */}
-      <div className="sticky top-0 z-[1000] flex min-h-12 w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-card px-3 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className="sticky top-0 z-[1000] flex min-h-12 w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-[#30373c] bg-[#12171a] px-3 py-2">
+        <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto sm:flex-1">
           <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
           <h2 className="truncate text-xs font-semibold text-foreground sm:text-sm">
-            San Miguel de Tucumán — Incident Map
+            Mapa de incidentes
           </h2>
         </div>
 
@@ -263,7 +270,7 @@ export function CrisisMap() {
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm" className="h-6 gap-1 border-border px-2 text-[10px]">
                 <Layers className="h-3 w-3" />
-                Layers ({activeLayers.length})
+                Capas ({activeLayers.length})
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-56 p-3" align="end">
@@ -298,12 +305,12 @@ export function CrisisMap() {
               medium:   "border-yellow-500/50 bg-yellow-500/10 text-yellow-400",
               low:      "border-success/50 bg-success/10 text-success",
             }
-            const labelMap = { critical: "Critical", high: "High", medium: "Medium", low: "Low" }
+            const labelMap = { critical: "Crítica", high: "Alta", medium: "Media", low: "Baja" }
             return (
               <Badge
                 key={sev}
                 variant="outline"
-                className={cn("hidden text-[10px] sm:inline-flex", colorMap[sev])}
+                className={cn("hidden text-[10px] 2xl:inline-flex", colorMap[sev])}
               >
                 {severityCounts[sev]} {labelMap[sev]}
               </Badge>
@@ -325,7 +332,7 @@ export function CrisisMap() {
                   : "border-transparent text-muted-foreground hover:text-foreground hover:bg-secondary/20"
               )}
             >
-              Active ({viewMode === "activo" ? filteredIncidents.length : 0})
+              Activos ({viewMode === "activo" ? filteredIncidents.length : 0})
             </button>
             <button
               onClick={() => setViewMode("atendido")}
@@ -336,12 +343,12 @@ export function CrisisMap() {
                   : "border-transparent text-muted-foreground hover:text-foreground hover:bg-secondary/20"
               )}
             >
-              History ({viewMode === "atendido" ? filteredIncidents.length : 0})
+              Historial ({viewMode === "atendido" ? filteredIncidents.length : 0})
             </button>
           </div>
           <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-secondary/10">
             <p className="text-[9px] font-medium text-muted-foreground">
-              {viewMode === "activo" ? "Real-Time Monitoring" : "On-Chain Audit Trail"}
+              {viewMode === "activo" ? "Incidentes en seguimiento" : "Incidentes atendidos"}
             </p>
             {viewMode === "atendido" && (
               <label className="group flex items-center gap-1.5 rounded-md border border-accent/25 bg-accent/5 px-2 py-1 text-[9px] text-accent shadow-[0_0_14px_rgba(255,51,74,0.08)] transition-colors hover:border-accent/50 hover:bg-accent/10">
@@ -366,14 +373,14 @@ export function CrisisMap() {
             ) : (
               <Badge variant="outline" className="text-[8px] h-4 border-emerald-500/50 text-emerald-400 gap-1 px-1.5 font-mono">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                ON-CHAIN
+                HISTORIAL
               </Badge>
             )}
           </div>
         </div>
         <div className="overflow-y-auto max-h-48 p-2 space-y-1.5 custom-scrollbar md:max-h-[350px]">
           {filteredIncidents.length === 0 ? (
-            <p className="text-[10px] text-muted-foreground text-center py-4">No incidents to display</p>
+            <p className="text-[10px] text-muted-foreground text-center py-4">No hay incidentes para mostrar</p>
           ) : (
             filteredIncidents.map((incident) => (
               <button
@@ -384,14 +391,14 @@ export function CrisisMap() {
                   viewMode === "activo"
                     ? (incident.severity === "critical" ? "border-primary/50 bg-primary/5" :
                        incident.severity === "high"     ? "border-accent/50 bg-accent/5"   : "border-border")
-                    : (incident.estado === "activo"
+                    : (incident.estado === "activo" || incident.sourceDetails.pending_confirmation
                         ? "border-yellow-500/30 bg-yellow-500/5 hover:border-yellow-500/50 hover:bg-yellow-500/10"
                         : "border-emerald-500/20 bg-emerald-500/5 hover:border-emerald-500/40")
                 )}
               >
                 <div className="flex items-start gap-2">
                   <div className={cn("rounded-full p-1.5 flex items-center justify-center shrink-0", 
-                    viewMode === "activo" ? severityColorClass(incident.severity) : (incident.estado === "activo" ? "bg-yellow-500/10 text-yellow-400" : "bg-emerald-500/10 text-emerald-400")
+                    viewMode === "activo" ? severityColorClass(incident.severity) : (incident.estado === "activo" || incident.sourceDetails.pending_confirmation ? "bg-yellow-500/10 text-yellow-400" : "bg-emerald-500/10 text-emerald-400")
                   )}>
                     <IncidentIcon type={incident.type} />
                   </div>
@@ -399,13 +406,13 @@ export function CrisisMap() {
                     <div className="flex items-center justify-between gap-1">
                       <p className="text-xs font-medium text-foreground truncate">{incident.location}</p>
                       {viewMode === "atendido" && (
-                        incident.estado === "activo" ? (
+                        incident.estado === "activo" || incident.sourceDetails.pending_confirmation ? (
                           <Badge variant="outline" className="text-[7px] h-3 px-1 border-yellow-500/40 text-yellow-400 font-mono shrink-0 animate-pulse">
                             PENDING
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="text-[7px] h-3 px-1 border-emerald-500/30 text-emerald-400 font-mono shrink-0">
-                            ON-CHAIN
+                            ATENDIDO
                           </Badge>
                         )
                       )}
@@ -414,7 +421,7 @@ export function CrisisMap() {
                       <Badge variant="outline" className="text-[9px] h-4 px-1">
                         {incidentTypeLabel(incident.type)}
                       </Badge>
-                      <span className="text-[9px] text-muted-foreground">{incident.affectedPeople} affected</span>
+                      <span className="text-[9px] text-muted-foreground">{incident.affectedPeople} afectados</span>
                     </div>
                   </div>
                 </div>
@@ -426,7 +433,7 @@ export function CrisisMap() {
 
       {/* ── Leaflet Map ─────────────────────────────────────────────── */}
       {isClient && leafletCssLoaded ? (
-        <div className="relative isolate h-[min(70vh,680px)] min-h-[420px] w-full shrink-0 overscroll-contain md:h-[min(70vh,680px)] md:flex-none">
+        <div className="relative isolate h-[min(70vh,680px)] min-h-[420px] w-full shrink-0 overscroll-contain md:h-[min(70vh,680px)] md:flex-none lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
           <MapInner
             incidents={filteredIncidents}
             onMarkerClick={handleMarkerClick}
@@ -434,17 +441,17 @@ export function CrisisMap() {
           />
         </div>
       ) : (
-        <div className="flex h-[min(70vh,680px)] min-h-[420px] w-full shrink-0 items-center justify-center bg-secondary/20 md:h-[min(70vh,680px)] md:flex-none">
+        <div className="flex h-[min(70vh,680px)] min-h-[420px] w-full shrink-0 items-center justify-center bg-secondary/20 md:h-[min(70vh,680px)] md:flex-none lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
           <div className="flex flex-col items-center gap-2">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            <p className="text-sm text-muted-foreground">Loading map...</p>
+            <p className="text-sm text-muted-foreground">Cargando mapa...</p>
           </div>
         </div>
       )}
 
       {/* ── Legend ──────────────────────────────────────────────────── */}
       <div className="absolute bottom-3 left-3 z-[1000] hidden rounded-md border border-border bg-card/95 p-2 backdrop-blur-sm md:block">
-        <p className="mb-1.5 text-[10px] font-medium text-muted-foreground">Severity</p>
+        <p className="mb-1.5 text-[10px] font-medium text-muted-foreground">Severidad</p>
         <div className="flex flex-col gap-1">
           {SEVERITY_LEGENDS.map(({ label, color }) => (
             <div key={label} className="flex items-center gap-1.5">
@@ -478,12 +485,12 @@ export function CrisisMap() {
 
       <Dialog open={showBlockchainModal} onOpenChange={handleCloseConfirmDispatch}>
         <DialogContent className="max-w-md p-0 bg-transparent border-none z-[9999]">
-          <DialogTitle className="sr-only">Deploy Resources</DialogTitle>
+          <DialogTitle className="sr-only">Confirmar despacho de recursos</DialogTitle>
           {selectedIncident && (
             <IncidentDispatchCard
               incident={{
                 id: selectedIncident.id,
-                tipo: selectedIncident.type === "flood" || selectedIncident.type === "fire" ? selectedIncident.type : "general",
+                tipo: selectedIncident.type,
                 severidad: selectedIncident.severity as "critical" | "high" | "medium" | "low",
                 ubicacion: selectedIncident.location,
                 afectados: selectedIncident.affectedPeople,

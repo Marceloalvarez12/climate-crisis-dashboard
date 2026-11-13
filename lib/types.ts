@@ -29,6 +29,11 @@ export interface IncidentSourceDetails {
   corroborations?: Array<{ post_id: string; platform: string; author: string; content: string; at: string }>
   analyzer?:       "llm" | "heuristic"
   simulated?:      boolean
+  // Auto-resolución de simulados del panel dev (lib/services/simulation-service.ts)
+  auto_resolved?:        boolean
+  auto_resolved_at?:     string
+  pending_confirmation?: boolean
+  confirmed_at?:         string
   // Sensor
   sensorId?:       string
   temperature?:    number
@@ -54,6 +59,7 @@ export interface IncidentSourceDetails {
   zk_input?: Record<string, string>
   stellar_audit?: Record<string, unknown>
   descripcion?: string
+  contacto?: string
 }
 
 export interface ZkCitizenReport {
@@ -121,9 +127,13 @@ export interface DbIncident {
 }
 
 export function isNonReportIncident(incident: Pick<DbIncident, "fuente" | "fuente_detalles">): boolean {
-  return (incident.fuente === "sensor" &&
-    (incident.fuente_detalles?.source_api === "usgs" || incident.fuente_detalles?.source_api === "eonet")) ||
-    (process.env.NODE_ENV !== "development" && incident.fuente_detalles?.simulated === true)
+  return incident.fuente_detalles?.simulated === true || incident.fuente_detalles?.simulation_engine === true ||
+    (incident.fuente === "sensor" &&
+    (incident.fuente_detalles?.source_api === "usgs" || incident.fuente_detalles?.source_api === "eonet"))
+}
+
+export function isSimulatedIncident(incident: Pick<DbIncident, "fuente_detalles">): boolean {
+  return incident.fuente_detalles?.simulated === true
 }
 
 export interface DbResource {

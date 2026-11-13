@@ -1,35 +1,23 @@
 "use client"
 
-import { useEffect, useState, useRef, useCallback } from "react"
-import { useSWRConfig } from "swr"
-import { CheckCircle2, Hash } from "lucide-react"
+import { useEffect, useState, useRef, useMemo } from "react"
+import { Bot, CheckCircle2, Hash } from "lucide-react"
 import useSWR from "swr"
 import { cn } from "@/lib/utils"
-import { dispatchResourceWithLifecycle } from "@/hooks/use-resource-lifecycle"
-import { useAutoResolve } from "@/hooks/use-auto-resolve"
-import { patchIncidente, fetcher } from "@/lib/api"
+import { fetcher } from "@/lib/api"
 import { TRIGGER_HASHTAG } from "@/lib/agents/hashtag"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Badge } from "@/components/ui/badge"
-import { toast } from "sonner"
+import { useStaffAccess } from "@/hooks/use-staff-access"
 
 import type { ActivityItem } from "./ai-activity-log/types"
 import type { DbIncident } from "@/lib/types"
-import { ActivityIcon, activityIconColor, SeverityBadge } from "./ai-activity-log/activity-helpers"
+import { ActivityNode, activityTypeStyle, SeverityBadge } from "./ai-activity-log/activity-helpers"
 import { ReasoningPanel, ConfidenceBadge } from "./ai-activity-log/reasoning-panel"
-import { AlertActions, ConfirmActionDialog } from "./ai-activity-log/alert-actions"
+import { AlertActions } from "./ai-activity-log/alert-actions"
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Crea una ActivityItem con id y timestamp auto-generados */
-function makeActivity(
-  template: Omit<ActivityItem, "id" | "timestamp">,
-  extra?: Partial<ActivityItem>,
-): ActivityItem {
-  return { ...template, id: `${Date.now()}-${Math.random()}`, timestamp: new Date(), isNew: true, ...extra }
-}
 
 function incidentToActivity(incident: DbIncident): ActivityItem {
   const details = incident.fuente_detalles ?? {}
@@ -39,6 +27,7 @@ function incidentToActivity(incident: DbIncident): ActivityItem {
     id: incident.id,
     timestamp: new Date(incident.created_at),
     type: "alert",
+    source: social ? "Redes" : incident.fuente === "citizen" ? "Ciudadano" : "Fuente externa",
     message: social
       ? `${incident.ubicacion}: ${String(analysis?.summary || details.content || "Reporte de redes sociales recibido")}`
       : `${incident.ubicacion}: ${incident.fuente === "citizen" ? "reporte ciudadano recibido" : "evento recibido desde una fuente conectada"}`,
@@ -47,6 +36,7 @@ function incidentToActivity(incident: DbIncident): ActivityItem {
     severity: incident.severidad as ActivityItem["severity"],
     incidentId: incident.id,
     confidence: typeof analysis?.confidence === "number" ? analysis.confidence : undefined,
+    reasoning: typeof analysis?.reasoning === "string" ? [{ step: 1, thought: analysis.reasoning }] : undefined,
     sourcePost: social ? {
       platform: String(details.platform || "Red social"),
       author: String(details.username || "Usuario"),
@@ -55,49 +45,40 @@ function incidentToActivity(incident: DbIncident): ActivityItem {
   }
 }
 
+const formatTime = (date: Date) =>
+  date.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+
 // ---------------------------------------------------------------------------
 // Componente principal
 // ---------------------------------------------------------------------------
 
 export function AIActivityLog() {
-  const [activities,          setActivities]         = useState<ActivityItem[]>([])
-  const { data: activeIncidents } = useSWR<DbIncident[]>("/api/incidentes?estado=activo", fetcher, { refreshInterval: 5000 })
-  const [confirmDialog,       setConfirmDialog]       = useState<{ open: boolean; type: "deploy" | "notify"; activity: ActivityItem | null }>({ open: false, type: "deploy", activity: null })
+  const { canOperate } = useStaffAccess()
+  const { data: activeIncidents, error: incidentError } = useSWR<DbIncident[]>("/api/incidentes?estado=activo", fetcher, { refreshInterval: 5000 })
+  const { data: agent, error: agentError } = useSWR<{ status: string; activeConnectors: number; lastScan?: string }>("/api/agent", fetcher, { refreshInterval: 10000 })
+  const { data: logs, error: logError } = useSWR<Array<{ id: string; created_at: string; type: ActivityItem["type"]; message: string; source: string }>>("/api/agent-logs", fetcher, { refreshInterval: 10000 })
+  const isRunning = agent?.status === "ready" && !agentError
+  const activities = useMemo((): ActivityItem[] => [
+    ...(activeIncidents ?? []).map(incidentToActivity),
+    ...(logs ?? []).map((log): ActivityItem => ({ ...log, timestamp: new Date(log.created_at) })),
+  ].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime()).slice(-40), [activeIncidents, logs])
   const [processedAlerts,     setProcessedAlerts]     = useState<Set<string>>(new Set())
   const [expandedReasoning,   setExpandedReasoning]   = useState<Set<string>>(new Set())
-  const validatingSatellite: string | null = null
 
   const scrollRef          = useRef<HTMLDivElement>(null)
-  const seenIncidentsRef   = useRef<Set<string>>(new Set())
-
-  const addActivity = useCallback((template: Omit<ActivityItem, "id" | "timestamp">) => {
-    setActivities((prev) => [...prev.slice(-20), makeActivity(template)])
-  }, [])
-
-  // ── Auto-resolve incidentes viejos + auto-reset recursos atascados ───────
-  useAutoResolve({
-    onResolved: (locations) => {
-      locations.forEach((loc) => {
-        addActivity({ type: "complete", message: `Incident at ${loc} automatically closed (5 min without attention)` })
-      })
-    },
-  })
-
-  const { mutate } = useSWRConfig()
-
-  // ── Actividad de reportes reales ──────────────────────────────────────────
-  useEffect(() => {
-    if (!activeIncidents) return
-    const incoming = activeIncidents.filter(incident => !seenIncidentsRef.current.has(incident.id))
-    for (const incident of incoming) seenIncidentsRef.current.add(incident.id)
-    if (incoming.length) setActivities(prev => [...prev, ...incoming.map(incidentToActivity)].slice(-20))
-  }, [activeIncidents])
 
   // ── Auto-scroll ───────────────────────────────────────────────────────────
   useEffect(() => {
     const viewport = scrollRef.current?.querySelector("[data-radix-scroll-area-viewport]")
-    if (viewport) viewport.scrollTop = viewport.scrollHeight
+    if (viewport) viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" })
   }, [activities])
+
+  const avgConfidence = useMemo(() => {
+    const values = activities.map(a => a.confidence).filter((v): v is number => typeof v === "number")
+    return values.length ? Math.round(values.reduce((s, v) => s + v, 0) / values.length) : 0
+  }, [activities])
+
+  const pendingAlerts = activities.filter(a => a.type === "alert" && a.actionable && !processedAlerts.has(a.id) && activeIncidents?.some(i => i.id === a.incidentId)).length
 
   // ── Handlers de interacción ───────────────────────────────────────────────
 
@@ -113,162 +94,156 @@ export function AIActivityLog() {
     })
   }
 
-  const handleValidateSatellite = () => {
-    toast.info("No hay un proveedor de verificación satelital conectado. Consultá las cámaras y fuentes del incidente.")
-  }
-
-  const confirmAction = async () => {
-    if (!confirmDialog.activity) return
-    const { id: activityId, location = "", incidentId } = confirmDialog.activity
-    setConfirmDialog(prev => ({ ...prev, open: false, activity: null }))
-    if (confirmDialog.type !== "deploy") {
-      toast.info("La notificación automática no está configurada. Usá el canal operativo de comunicación.")
-      return
-    }
-    try {
-      if (!incidentId) throw new Error("La alerta no tiene un incidente asociado")
-      const incidentes: DbIncident[] = await fetcher("/api/incidentes?estado=activo")
-      const incidente = incidentes.find(inc => inc.id === incidentId)
-      if (!incidente) throw new Error("El incidente ya no está activo. Actualizá la vista.")
-      await dispatchResourceWithLifecycle(incidente.id)
-      await patchIncidente(incidente.id, { estado: "atendido" })
-      setProcessedAlerts(prev => new Set(prev).add(activityId))
-      toast.success("Recursos despachados", { description: location })
-      addActivity({ type: "complete", message: "Despacho confirmado para " + location })
-      const response = await fetch("/api/incidentes/arkiv-dispatch", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: incidente.id }),
-      })
-      const data = await response.json()
-      if (!response.ok || data.onChain !== true) toast.info("Despacho registrado; auditoría en cadena no confirmada")
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo confirmar el despacho")
-    } finally {
-      await Promise.allSettled([mutate("/api/recursos"), mutate("/api/incidentes?estado=activo"), mutate("/api/incidentes?estado=atendido"), mutate("/api/analytics")])
-    }
-  }
-
-  const formatTime = (date: Date) =>
-    date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-
   // ── Render ────────────────────────────────────────────────────────────────
 
-  return (
-    <div className="flex h-full flex-col rounded-lg border border-border bg-card overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center gap-2 border-b border-border px-4 py-3 shrink-0">
-        <div className="relative">
-          <div className="h-2 w-2 rounded-full bg-success" />
-          <div className="absolute inset-0 h-2 w-2 rounded-full bg-success animate-pulse-ring" />
-        </div>
-        <h2 className="text-sm font-semibold text-foreground">Reportes recibidos</h2>
+  const lastId = activities[activities.length - 1]?.id
 
-        <div className="ml-auto flex items-center gap-1.5">
-          <Badge variant="outline" title="Trigger hashtag being monitored" className="text-[9px] h-5 px-1.5 border-sky-500/40 text-sky-300 gap-0.5 font-mono">
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded-lg border border-[#30313d] bg-[#0e1115] shadow-[0_8px_24px_rgba(0,0,0,.14)]">
+      {/* Header */}
+      <div className="shrink-0 border-b border-[#30313d] bg-[#15141c] px-3.5 pt-3 pb-2.5">
+        <div className="flex items-center gap-2.5">
+          <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-violet-500/30 bg-violet-500/10">
+            <Bot className="h-4 w-4 text-violet-300" />
+            <span className="absolute -right-0.5 -bottom-0.5 flex h-2.5 w-2.5">
+              {isRunning && <span className="absolute inset-0 rounded-full bg-emerald-400 animate-pulse-ring" />}
+              <span className={cn("relative h-2.5 w-2.5 rounded-full border-2 border-card", isRunning ? "bg-emerald-400" : "bg-slate-500")} />
+            </span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[13px] font-semibold leading-tight tracking-tight text-foreground">Agente IA</h2>
+            <p className="text-[10px] leading-tight text-slate-300">{agentError || incidentError || logError ? "Conexión o registros no disponibles" : isRunning ? "Habilitado · esperando eventos reales" : "Deshabilitado o sin conectores"}</p>
+          </div>
+          <span className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-md border border-sky-500/30 bg-sky-500/10 px-1.5 font-mono text-[9px] text-sky-300" title="Hashtag monitoreado">
             <Hash className="h-2.5 w-2.5" />
             {TRIGGER_HASHTAG.replace(/^#/, "")}
-          </Badge>
-          <Badge variant="outline" className="text-[10px] border-success/50 text-success">
-            En vivo
-          </Badge>
+          </span>
+        </div>
+
+        {/* Telemetría */}
+        <div className="mt-3 grid grid-cols-3 divide-x divide-border rounded-md border border-border bg-background/40">
+          <Metric label="Reportes" value={activeIncidents ? activeIncidents.length.toLocaleString("es-AR") : "—"} />
+          <Metric label="Conectores" value={agent ? String(agent.activeConnectors) : "—"} />
+          <Metric label="Confianza" value={avgConfidence ? `${avgConfidence}%` : "—"} />
+        </div>
+        <p className="mt-1.5 text-[10px] text-muted-foreground">Registros reales. Confianza media de los análisis disponibles.</p>
+
+        {/* Tarea actual */}
+        <div className="mt-2.5">
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="break-words text-foreground/80">
+              {agent?.lastScan ? `Último escaneo: ${new Date(agent.lastScan).toLocaleString("es-AR")}` : "Sin escaneos confirmados"}
+            </span>
+            {pendingAlerts > 0 && (
+              <span className="ml-2 shrink-0 font-mono text-red-400">{pendingAlerts} pendiente{pendingAlerts === 1 ? "" : "s"}</span>
+            )}
+          </div>
+          <div className="relative mt-1.5 h-[3px] overflow-hidden rounded-full bg-violet-500/10">
+            {isRunning && <div className="absolute inset-y-0 w-1/3 rounded-full bg-gradient-to-r from-transparent via-violet-400 to-transparent animate-agent-scan" />}
+          </div>
         </div>
       </div>
 
-      {/* Activity list */}
-      <div className="flex-1 min-h-0 overflow-hidden">
-        <ScrollArea className="h-full px-2 py-2 custom-scrollbar" ref={scrollRef}>
-          <div className="space-y-2">
-            {activities.length === 0 && (
-              <p className="px-2 py-6 text-center text-xs text-muted-foreground">A la espera de reportes ciudadanos o menciones recibidas.</p>
-            )}
-            {activities.map((activity) => {
-              const isProcessed      = processedAlerts.has(activity.id)
-              const showActions      = activity.actionable && activity.type === "alert" && !isProcessed
-              const isReasoningOpen  = expandedReasoning.has(activity.id)
+      {/* Timeline */}
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <ScrollArea className="agent-scroll h-full custom-scrollbar" ref={scrollRef}>
+          <div className="relative px-3 py-3">
+            <div className="absolute top-3 bottom-3 left-[23px] w-px bg-gradient-to-b from-transparent via-border to-border" />
+            <ul className="space-y-1">
+              {activities.length === 0 && <li className="p-3 text-xs text-slate-400">Sin actividad registrada.</li>}
+              {activities.map((activity) => {
+                const isProcessed     = processedAlerts.has(activity.id)
+                const showActions     = canOperate && activity.actionable && activity.type === "alert" && !isProcessed && activeIncidents?.some(i => i.id === activity.incidentId)
+                const isReasoningOpen = expandedReasoning.has(activity.id)
+                const style           = activityTypeStyle(activity.type)
 
-              return (
-                <div
-                  key={activity.id}
-                  className={cn(
-                    "rounded-md p-2.5 transition-all duration-300",
-                    activity.isNew ? "bg-secondary/50 animate-in fade-in slide-in-from-top-2 duration-300" : "bg-transparent",
-                    showActions && "border border-primary/30 bg-primary/5",
-                  )}
-                >
-                  <div className="flex items-start gap-2">
-                    <div className={cn("mt-0.5 shrink-0", activityIconColor(activity.type))}>
-                      <ActivityIcon type={activity.type} />
-                    </div>
+                return (
+                  <li
+                    key={activity.id}
+                    className={cn("relative flex gap-2.5", activity.isNew && "animate-in fade-in slide-in-from-bottom-2 duration-500")}
+                  >
+                    <ActivityNode type={activity.type} live={activity.id === lastId} />
 
-                    <div className="min-w-0 flex-1">
-                      {/* Message + severity */}
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className="text-xs text-foreground leading-relaxed">{activity.message}</p>
-                        {activity.severity && <SeverityBadge severity={activity.severity} />}
+                    <div
+                      className={cn(
+                        "min-w-0 flex-1 rounded-md px-2.5 py-2 transition-colors",
+                        showActions ? "border border-red-500/25 bg-red-500/[0.06]" : "hover:bg-secondary/40",
+                      )}
+                    >
+                      <div className="flex items-center gap-1.5 text-[9px]">
+                        <span className={cn("font-semibold uppercase tracking-wider", style.text)}>{style.label}</span>
+                        {activity.source && <span className="truncate text-muted-foreground">· {activity.source}</span>}
+                        <span className="ml-auto shrink-0 font-mono tabular-nums text-muted-foreground/70" suppressHydrationWarning>
+                          {formatTime(activity.timestamp)}
+                        </span>
                       </div>
 
-                      {/* Post social que disparó la alerta */}
-                      {activity.sourcePost && (
-                        <div className="mt-1 flex flex-wrap items-center gap-1">
-                          <Badge variant="outline" className="h-4 gap-0.5 border-sky-500/40 bg-sky-500/10 px-1.5 text-[9px] font-mono text-sky-300">
-                            <Hash className="h-2.5 w-2.5" />
-                            {activity.sourcePost.hashtag.replace(/^#/, "")}
-                          </Badge>
-                          <span className="truncate text-[10px] text-muted-foreground">
-                            {activity.sourcePost.author} · {activity.sourcePost.platform}
-                          </span>
+                      <p className="mt-0.5 break-words text-[11.5px] leading-relaxed text-slate-100">{activity.message}</p>
+
+                      {(activity.severity || activity.confidence) && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                          <SeverityBadge severity={activity.severity} />
+                          {activity.confidence && <ConfidenceBadge value={activity.confidence} />}
                         </div>
                       )}
 
-                      {/* Time + confidence */}
-                      <div className="flex items-center gap-2 mt-1">
-                        <p className="text-[10px] font-mono text-muted-foreground" suppressHydrationWarning>
-                          {formatTime(activity.timestamp)}
+                      {activity.sourcePost && (
+                        <p className="mt-1 break-words text-[10px] text-muted-foreground">
+                          <span className="font-mono text-sky-400">{activity.sourcePost.hashtag}</span>
+                          {" · "}{activity.sourcePost.author} en {activity.sourcePost.platform}
                         </p>
-                        {activity.confidence && <ConfidenceBadge value={activity.confidence} />}
-                      </div>
+                      )}
 
-                      {/* Reasoning */}
                       <ReasoningPanel
                         activity={activity}
                         isExpanded={isReasoningOpen}
-                        validatingSatellite={validatingSatellite}
                         onToggle={() => toggleReasoning(activity.id)}
-                        onValidateSatellite={handleValidateSatellite}
                       />
 
-                      {/* Alert actions */}
                       {showActions && (
                         <AlertActions
                           activity={activity}
-                          onDeploy={(a) => setConfirmDialog({ open: true, type: "deploy", activity: a })}
-                          onNotify={(a) => setConfirmDialog({ open: true, type: "notify", activity: a })}
+                          onDeploy={(a) => { if (a.incidentId) window.location.assign(`/?incidente=${encodeURIComponent(a.incidentId)}`) }}
                           onDismiss={(id) => setProcessedAlerts((prev) => new Set(prev).add(id))}
                         />
                       )}
 
-                      {/* Acción tomada */}
                       {isProcessed && activity.actionable && (
-                        <div className="flex items-center gap-1 mt-1.5">
-                          <CheckCircle2 className="h-3 w-3 text-success" />
-                          <span className="text-[10px] text-success">Action taken</span>
+                        <div className="mt-1.5 flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                          <span className="text-[10px] text-emerald-400">Revisada en esta vista</span>
                         </div>
                       )}
                     </div>
-                  </div>
-                </div>
-              )
-            })}
+                  </li>
+                )
+              })}
+            </ul>
           </div>
         </ScrollArea>
       </div>
 
-      {/* Confirm dialog */}
-      <ConfirmActionDialog
-        state={confirmDialog}
-        onChange={(open) => setConfirmDialog((prev) => ({ ...prev, open }))}
-        onConfirm={confirmAction}
-      />
+      {/* Footer: estado del modelo */}
+      <div className="flex shrink-0 items-center gap-2 border-t border-border px-3.5 py-2 text-[10px] text-muted-foreground">
+        <span className="flex gap-0.5">
+          {[0, 150, 300].map((delay) => (
+            <span key={delay} className={cn("h-1 w-1 rounded-full bg-violet-400", isRunning && "animate-bounce")} style={{ animationDelay: `${delay}ms` }} />
+          ))}
+        </span>
+        {agentError || logError ? "Registros no disponibles" : "Actividad operativa"}
+        <span className="ml-auto font-mono text-muted-foreground/60">zntinel-reasoner</span>
+      </div>
 
+
+    </div>
+  )
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="px-2 py-1.5 text-center">
+      <p className="font-mono text-[13px] font-semibold tabular-nums leading-tight text-foreground">{value}</p>
+      <p className="text-[9px] uppercase tracking-wider text-muted-foreground">{label}</p>
     </div>
   )
 }

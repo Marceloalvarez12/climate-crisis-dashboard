@@ -20,19 +20,19 @@
  *        ¿límite de activos? ──sí──► skipped
  *                    │ no
  *                    ▼
- *                 created  (Supabase → Realtime → mapa)
+ *                 created  (PostgreSQL → actualización del mapa)
  *
  * Lo usan tanto el webhook POST /api/social/mention como el SocialMediaAgent.
  */
 
-import { randomUUID } from "crypto"
 import { CONFIG } from "@/lib/config"
 import { isNonReportIncident } from "@/lib/types"
 import { LlmAnalyzer } from "@/lib/agents/llm-analyzer"
 import { analyzePostHeuristically } from "@/lib/agents/heuristic-analyzer"
 import { containsTriggerHashtag, extractHashtags, TRIGGER_HASHTAG } from "@/lib/agents/hashtag"
-import { DEFAULT_PLACE, findPlaceInText, jitter } from "@/lib/agents/tucuman-gazetteer"
+import { findPlaceInText } from "@/lib/agents/tucuman-gazetteer"
 import { getConfigNumber } from "@/lib/services/config-service"
+import { getDb } from "@/lib/db"
 import type { GeminiAnalysis, MentionOutcome, SocialPlatform, SocialPost } from "@/lib/agents/types"
 
 const TYPE_MAP: Record<string, string> = {
@@ -59,10 +59,7 @@ export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   eonet:     "NASA EONET",
 }
 
-// Import diferido: permite usar el pipeline en modo dryRun sin credenciales de Supabase
-async function db() {
-  return (await import("@/lib/supabase")).supabase
-}
+// La capa de datos usa Neon/PostgreSQL sin fallback a memoria — ver lib/db.ts
 
 let llm: LlmAnalyzer | null = null
 
@@ -81,11 +78,11 @@ async function analyze(post: SocialPost): Promise<{ analysis: GeminiAnalysis; an
 function resolveLocation(post: SocialPost, analysis: GeminiAnalysis) {
   const place = findPlaceInText(analysis.locationName, post.text, post.location)
   if (post.geoLat !== undefined && post.geoLng !== undefined) {
-    return { nombre: place?.nombre ?? analysis.locationName ?? post.location ?? DEFAULT_PLACE.nombre, lat: post.geoLat, lng: post.geoLng }
+    return { nombre: place?.nombre ?? analysis.locationName ?? post.location ?? "Ubicación del reporte", lat: post.geoLat, lng: post.geoLng }
   }
   if (place) return { nombre: place.nombre, lat: place.lat, lng: place.lng }
   if (analysis.coordinatesInferred) return { nombre: analysis.locationName, ...analysis.coordinatesInferred }
-  return { nombre: analysis.locationName || DEFAULT_PLACE.nombre, lat: jitter(DEFAULT_PLACE.lat, 600), lng: jitter(DEFAULT_PLACE.lng, 600) }
+  return null
 }
 
 function maxSeverity(a: string, b: string): string {
@@ -107,16 +104,11 @@ export async function ingestSocialPost(post: SocialPost, { dryRun = false }: Ing
     return { ...base, status: "ignored", reason: `El post no contiene ${TRIGGER_HASHTAG}` }
   }
 
-  const supabase = dryRun ? null : await db()
+  const db = dryRun ? null : await getDb()
 
-  if (supabase) {
-    const { data: dup, error } = await supabase
-      .from("incidentes")
-      .select("id")
-      .contains("fuente_detalles", { related_post_ids: [post.id] })
-      .limit(1)
-    if (error) throw new Error(`Failed to check duplicate post: ${error.message}`)
-    if (dup?.length) return { ...base, status: "duplicate", incidentId: dup[0].id, reason: "Post ya procesado" }
+  if (db) {
+    const dup = await db.findIncidentByPostId(post.id)
+    if (dup) return { ...base, status: "duplicate", incidentId: dup.id, reason: "Post ya procesado" }
   }
 
   // Fuentes trusted traen su propio análisis determinístico
@@ -131,9 +123,10 @@ export async function ingestSocialPost(post: SocialPost, { dryRun = false }: Ing
   }
 
   const location = resolveLocation(post, analysis)
+  if (!location) return { ...base, status: "rejected", analyzer, analysis, reason: "No se pudo localizar el reporte; se requiere una ubicación verificable" }
   analysis.locationName = location.nombre
 
-  if (!supabase) {
+  if (!db) {
     return { ...base, status: "created", analyzer, analysis, location: location.nombre, reason: "dryRun: no se persistió" }
   }
 
@@ -146,57 +139,40 @@ export async function ingestSocialPost(post: SocialPost, { dryRun = false }: Ing
   }
 
   // ── Corroboración: ya hay un incidente activo en ese lugar ────────────────
-  const { data: existing, error: findError } = await supabase
-    .from("incidentes")
-    .select("id, fuente, severidad, personas_afectadas, fuente_detalles")
-    .eq("ubicacion", location.nombre)
-    .eq("estado", "activo")
-  if (findError) throw new Error(`Failed to check existing incident: ${findError.message}`)
+  const existing = await db.findIncidentByUbicacion(location.nombre, { estado: "activo" })
 
-  const current = existing?.find(i => !isNonReportIncident(i))
+  const current = existing && !isNonReportIncident(existing) ? existing : null
   if (current) {
     const details = (current.fuente_detalles ?? {}) as Record<string, unknown>
     const aiAnalysis = (details.ai_analysis ?? {}) as Record<string, unknown>
-    const { error: updateError } = await supabase
-      .from("incidentes")
-      .update({
-        severidad:          maxSeverity(current.severidad, analysis.severity),
-        personas_afectadas: Math.max(current.personas_afectadas ?? 0, analysis.affectedPeopleEst),
-        fuente_detalles: {
-          ...details,
-          reports_count:    Number(details.reports_count ?? 1) + 1,
-          related_post_ids: [...((details.related_post_ids as string[]) ?? []), post.id],
-          corroborations:   [...((details.corroborations as unknown[]) ?? []), corroboration].slice(-10),
-          ai_analysis: {
-            ...aiAnalysis,
-            confidence: Math.min(99, Number(aiAnalysis.confidence ?? analysis.confidence) + CONFIG.SOCIAL.CORROBORATION_CONFIDENCE_BOOST),
-          },
+    const updated = await db.updateIncident(current.id, {
+      severidad:          maxSeverity(current.severidad, analysis.severity),
+      personas_afectadas: Math.max(current.personas_afectadas ?? 0, analysis.affectedPeopleEst),
+      fuente_detalles: {
+        ...details,
+        reports_count:    Number(details.reports_count ?? 1) + 1,
+        related_post_ids: [...((details.related_post_ids as string[]) ?? []), post.id],
+        corroborations:   [...((details.corroborations as unknown[]) ?? []), corroboration].slice(-10),
+        ai_analysis: {
+          ...aiAnalysis,
+          confidence: Math.min(99, Number(aiAnalysis.confidence ?? analysis.confidence) + CONFIG.SOCIAL.CORROBORATION_CONFIDENCE_BOOST),
         },
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", current.id)
-    if (updateError) throw new Error(`Failed to corroborate incident: ${updateError.message}`)
+      },
+      updated_at: new Date().toISOString(),
+    })
+    if (!updated) throw new Error("Failed to corroborate incident: not found")
     return { ...base, status: "corroborated", analyzer, analysis, incidentId: current.id, location: location.nombre }
   }
 
-  const { data: active, error: countError } = await supabase
-    .from("incidentes")
-    .select("fuente, fuente_detalles")
-    .eq("estado", "activo")
-  if (countError) throw new Error(`Failed to count active incidents: ${countError.message}`)
-  if ((active?.filter(i => !isNonReportIncident(i)).length ?? 0) >= CONFIG.INCIDENTS.MAX_ACTIVE) {
+  const active = await db.listIncidents({ estado: "activo" })
+  if (active.filter(i => !isNonReportIncident(i)).length >= CONFIG.INCIDENTS.MAX_ACTIVE) {
     return { ...base, status: "skipped", analyzer, analysis, location: location.nombre, reason: `Límite de ${CONFIG.INCIDENTS.MAX_ACTIVE} incidentes activos alcanzado` }
   }
 
-  // Las detecciones de IA quedan PENDIENTES (locales). Sólo al confirmarse y despacharse
-  // se firman en Arkiv; si nadie las valida en 1 hora se eliminan (Darwinian Decay).
-  const onChainKey = `${CONFIG.ARKIV.SIMULATED_KEY_PREFIX}Detection-${randomUUID().replace(/-/g, "")}`
-  analysis.arkivKey = onChainKey
+  // A pending social report has no blockchain key until an entity is confirmed.
   const now = new Date().toISOString()
 
-  const { data: inserted, error: insertError } = await supabase
-    .from("incidentes")
-    .insert({
+  const inserted = await db.insertIncident({
       tipo:               TYPE_MAP[analysis.type] ?? "general",
       severidad:          analysis.severity,
       ubicacion:          location.nombre,
@@ -220,24 +196,18 @@ export async function ingestSocialPost(post: SocialPost, { dryRun = false }: Ing
         related_post_ids: [post.id],
         corroborations:   [],
         analyzer,
-        ...(post.simulated ? { simulated: true } : {}),
-        arkiv_entity_key: onChainKey,
         ai_analysis: {
           summary:          analysis.summary,
           reasoning:        analysis.reasoning,
           suggestedActions: analysis.suggestedActions,
           confidence:       analysis.confidence,
           relatedPostIds:   [post.id],
-          arkiv_entity_key: onChainKey,
         },
       },
       estado:     "activo",
       created_at: now,
       updated_at: now,
     })
-    .select("id")
-    .single()
-  if (insertError) throw new Error(`Supabase insert error: ${insertError.message}`)
 
   console.log(`[SocialIngest] ${TRIGGER_HASHTAG} → incidente "${location.nombre}" (${analysis.type}, ${analysis.confidence}% vía ${analyzer})`)
   return { ...base, status: "created", analyzer, analysis, incidentId: inserted.id, location: location.nombre }

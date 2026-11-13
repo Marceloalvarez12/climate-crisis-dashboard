@@ -16,21 +16,12 @@ export const dynamic = "force-dynamic"
  */
 export async function GET() {
   try {
-    const { supabase } = await import("@/lib/supabase")
+    const { getDb } = await import("@/lib/db")
+    const db = await getDb()
 
-    const { data, error } = await supabase
-      .from("incidentes")
-      .select("id, tipo, severidad, ubicacion, latitud, longitud, personas_afectadas, fuente, fuente_detalles, estado, created_at")
-      .eq("estado", "activo")
-      .order("created_at", { ascending: false })
-      .limit(1000)
+    const data = await db.listIncidents({ estado: "activo", limit: 1000 })
 
-    if (error) {
-      console.error("[Public incidents] Query failed:", error)
-      return apiError("No se pudieron cargar los incidentes", 503)
-    }
-
-    const incidents = (data ?? []).filter(i => !isNonReportIncident(i)).slice(0, 50).map((i) => ({
+    const incidents = data.filter(i => !isNonReportIncident(i)).slice(0, 50).map((i) => ({
       id:                 i.id,
       tipo:               i.tipo,
       severidad:          i.severidad,
@@ -40,7 +31,7 @@ export async function GET() {
       personas_afectadas: i.personas_afectadas,
       fuente:             i.fuente,
       // Las detecciones sociales aún no validadas se señalan al público
-      pendiente_validacion: i.fuente === "social",
+      pendiente_validacion: i.fuente === "social" && i.fuente_detalles?.validated !== true,
       created_at:         i.created_at,
     }))
 

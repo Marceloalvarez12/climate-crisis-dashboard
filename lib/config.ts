@@ -20,6 +20,9 @@ export const CONFIG = {
     DEFAULT_COORDS: { lat: -26.8241, lng: -65.2226 },
     BLOCKCHAIN_TIMEOUT_MS: 8000,
   },
+  SIMULATION: {
+    DEFAULT_LIFETIME_MINUTES: 5,
+  },
   AI: {
     MIN_CONFIDENCE_TO_PERSIST: 60,
     MODEL: "gemini-2.0-flash",

@@ -1,29 +1,18 @@
-import { supabase } from "@/lib/supabase"
+import { getDb } from "@/lib/db"
 import { CONFIG } from "@/lib/config"
 import { isNonReportIncident, type DbIncident } from "@/lib/types"
 
 export class IncidentService {
   static async getActiveIncidents(): Promise<DbIncident[]> {
-    const { data, error } = await supabase
-      .from("incidentes")
-      .select("*")
-      .eq("estado", "activo")
-      .order("created_at", { ascending: false })
-
-    if (error) throw new Error(`Failed to fetch incidents: ${error.message}`)
-    return (data || []).filter(i => !isNonReportIncident(i))
+    const db = await getDb()
+    const data = await db.listIncidents({ estado: "activo" })
+    return data.filter(i => !isNonReportIncident(i))
   }
 
   static async getAttendedIncidents(): Promise<DbIncident[]> {
-    const { data, error } = await supabase
-      .from("incidentes")
-      .select("*")
-      .eq("estado", "atendido")
-      .order("created_at", { ascending: false })
-      .limit(CONFIG.INCIDENTS.MAX_HISTORY)
-
-    if (error) throw new Error(`Failed to fetch incidents: ${error.message}`)
-    return (data || []).filter(i => !isNonReportIncident(i))
+    const db = await getDb()
+    const data = await db.listIncidents({ estado: "atendido", limit: CONFIG.INCIDENTS.MAX_HISTORY })
+    return data.filter(i => !isNonReportIncident(i))
   }
 
   static async countActive(): Promise<number> {
@@ -31,53 +20,32 @@ export class IncidentService {
   }
 
   static async findByLocation(ubicacion: string): Promise<DbIncident | null> {
-    const { data, error } = await supabase
-      .from("incidentes")
-      .select("*")
-      .eq("ubicacion", ubicacion)
-
-    if (error) throw new Error(`Failed to find incident: ${error.message}`)
-    return data?.find(i => !isNonReportIncident(i)) || null
+    const db = await getDb()
+    const found = await db.findIncidentByUbicacion(ubicacion)
+    return found && !isNonReportIncident(found) ? found : null
   }
 
   static async findById(id: string): Promise<DbIncident | null> {
-    const { data, error } = await supabase
-      .from("incidentes")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle()
-
-    if (error) throw new Error(`Failed to fetch incident: ${error.message}`)
-    return data
+    const db = await getDb()
+    return db.findIncidentById(id)
   }
 
-  static async create(incident: Omit<DbIncident, "id" | "created_at" | "updated_at">): Promise<DbIncident> {
+  static async create(incident: Omit<DbIncident, "id" | "created_at" | "updated_at"> & { id?: string }): Promise<DbIncident> {
+    const db = await getDb()
     const now = new Date().toISOString()
-    const { data, error } = await supabase
-      .from("incidentes")
-      .insert({
-        ...incident,
-        fuente_detalles: incident.fuente_detalles ?? {},
-        created_at: now,
-        updated_at: now,
-      })
-      .select()
-      .single()
-
-    if (error) throw new Error(`Failed to create incident: ${error.message}`)
-    return data
+    return db.insertIncident({
+      ...incident,
+      fuente_detalles: incident.fuente_detalles ?? {},
+      created_at: now,
+      updated_at: now,
+    })
   }
 
   static async update(id: string, updates: Partial<DbIncident>): Promise<DbIncident> {
-    const { data, error } = await supabase
-      .from("incidentes")
-      .update({ ...updates, updated_at: new Date().toISOString() })
-      .eq("id", id)
-      .select()
-      .single()
-
-    if (error) throw new Error(`Failed to update incident: ${error.message}`)
-    return data
+    const db = await getDb()
+    const updated = await db.updateIncident(id, { ...updates, updated_at: new Date().toISOString() })
+    if (!updated) throw new Error("Failed to update incident: not found")
+    return updated
   }
 
   static async canCreateMore(): Promise<boolean> {
@@ -86,26 +54,8 @@ export class IncidentService {
   }
 
   static async deleteById(id: string): Promise<void> {
-    const { error } = await supabase
-      .from("incidentes")
-      .delete()
-      .eq("id", id)
-
-    if (error) throw new Error(`Failed to delete incident: ${error.message}`)
+    const db = await getDb()
+    await db.deleteIncident(id)
   }
 
-  static async deleteSimulated(estado?: "activo" | "atendido"): Promise<number> {
-    let query = supabase
-      .from("incidentes")
-      .delete()
-      .contains("fuente_detalles", { simulated: true })
-
-    if (estado) {
-      query = query.eq("estado", estado)
-    }
-
-    const { error } = await query
-    if (error) throw new Error(`Failed to delete simulated incidents: ${error.message}`)
-    return 0
-  }
 }

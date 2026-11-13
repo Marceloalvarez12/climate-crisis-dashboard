@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server"
 import * as crypto from "crypto"
-import { requireStaff } from "@/lib/supabase-auth"
+import { requireStaff } from "@/lib/auth"
 import { ZkService } from "@/lib/services/zk-service"
 import { StellarService } from "@/lib/services/stellar-service"
 import { apiSuccess, apiError, apiValidationError } from "@/lib/services/api-response"
@@ -102,10 +102,11 @@ export async function POST(request: NextRequest): Promise<Response> {
       })
     }
 
-    // Import perezoso: lib/supabase.ts lanza si faltan credenciales, y no
+    // Import perezoso: la base de datos falla si faltan credenciales, y no
     // queremos que eso rompa la validación ni el modo dryRun del reporte.
     const { IncidentService } = await import("@/lib/services/incident-service")
     const incident = await IncidentService.create({
+      id: incidentId,
       tipo: params.tipo,
       severidad: params.severidad,
       ubicacion: params.ubicacion,
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest): Promise<Response> {
           incidentId: incident.id,
           txHash: auditWithDispatch.txHash,
           onChain: auditWithDispatch.onChain,
-          auditUrl: auditWithDispatch.txHash ? `${origin}/auditoria?key=${auditWithDispatch.txHash}` : undefined,
+          auditUrl: auditWithDispatch.onChain ? auditWithDispatch.explorerUrl : undefined,
           trackingUrl: `${origin}/seguimiento/${incident.id}`,
           tipo: params.tipo,
           severidad: params.severidad,
@@ -182,8 +183,8 @@ async function hasOperatorAccess(request: NextRequest): Promise<boolean> {
     if (left.length === right.length && crypto.timingSafeEqual(left, right)) return true
   }
   try {
-    await requireStaff()
-    return true
+    const { profile } = await requireStaff()
+    return ["admin", "operador"].includes(profile.rol)
   } catch {
     return false
   }

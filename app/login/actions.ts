@@ -1,67 +1,54 @@
 "use server"
 
-import { headers } from "next/headers"
 import { redirect } from "next/navigation"
+import { headers } from "next/headers"
 import { z } from "zod"
-import { createAuthClient } from "@/lib/supabase-auth"
+import { getAuth } from "@/lib/auth-server"
+import { getStaffProfile } from "@/lib/auth"
+import { checkRateLimit } from "@/lib/rate-limit"
+import { isMailConfigured } from "@/lib/services/resend-service"
 
-const credentials = z.object({
-  email: z.string().email().max(254),
-  password: z.string().min(1).max(256),
-})
-
-export async function login(form: FormData) {
-  const parsed = credentials.safeParse({ email: form.get("email"), password: form.get("password") })
-  if (!parsed.success) redirect("/login?error=invalid_credentials")
-  let client
-  try {
-    client = await createAuthClient()
-  } catch {
-    redirect("/login?error=unavailable")
-  }
-  const { data, error } = await client.auth.signInWithPassword(parsed.data)
-  if (error || !data.user) redirect("/login?error=invalid_credentials")
-  const { data: profile } = await client.from("perfiles")
-    .select("rol, status").eq("id", data.user.id).single()
-  if (!profile || profile.status !== "activo") {
-    await client.auth.signOut()
-    redirect("/login?error=suspended")
-  }
-  redirect(profile.rol === "admin" ? "/admin" : "/")
+async function allowAuthAttempt() {
+  const requestHeaders = await headers()
+  const ip = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || requestHeaders.get("x-real-ip") || "unknown"
+  try { return (await checkRateLimit(`login:${ip}`, 10, 600000)).allowed } catch { return false }
 }
-
+export async function login(form: FormData) {
+  if (!(await allowAuthAttempt())) redirect("/login?error=limited")
+  const parsed = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(128) }).safeParse({ email: form.get("email"), password: form.get("password") })
+  if (!parsed.success) redirect("/login?error=invalid")
+  let target = "/"
+  try {
+    const result = await getAuth().api.signInEmail({ body: parsed.data, headers: await headers() })
+    const profile = await getStaffProfile(result.user.id)
+    if (!profile || profile.status !== "activo") target = "/login?error=forbidden"
+  } catch (error) {
+    target = typeof error === "object" && error !== null && "status" in error && error.status === "UNAUTHORIZED" ? "/login?error=invalid" : "/login?error=unavailable"
+  }
+  redirect(target)
+}
 export async function logout() {
-  const client = await createAuthClient()
-  await client.auth.signOut()
+  try { await getAuth().api.signOut({ headers: await headers() }) } catch { /* Expired sessions already have no access. */ }
   redirect("/login")
 }
-
-export async function requestPasswordReset(form: FormData) {
+export async function recoverPassword(form: FormData) {
+  if (!(await allowAuthAttempt())) redirect("/recuperar?error=limited")
   const parsed = z.string().trim().email().max(254).safeParse(form.get("email"))
-  if (parsed.success) {
-    try {
-      const client = await createAuthClient()
-      const origin = (await headers()).get("origin")
-      await client.auth.resetPasswordForEmail(parsed.data, {
-        redirectTo: `${origin}/auth/callback?next=/restablecer`,
-      })
-    } catch {
-      redirect("/recuperar?error=unavailable")
-    }
-  }
-  redirect("/recuperar?sent=1")
+  if (!parsed.success) redirect("/recuperar?error=invalid")
+  try {
+    if (!isMailConfigured() || !process.env.APP_URL) throw new Error("Recuperación no configurada")
+    await getAuth().api.requestPasswordReset({ body: { email: parsed.data, redirectTo: new URL("/restablecer", process.env.APP_URL).toString() }, headers: await headers() })
+  } catch { redirect("/recuperar?error=unavailable") }
+  redirect("/recuperar?sent=true")
 }
-
-export async function updatePassword(form: FormData) {
-  const parsed = z.object({
-    password: z.string().min(12).max(128),
-    confirm: z.string().min(1).max(128),
-  }).safeParse({ password: form.get("password"), confirm: form.get("confirm") })
-  if (!parsed.success) redirect("/restablecer?error=invalid")
-  if (parsed.data.password !== parsed.data.confirm) redirect("/restablecer?error=invalid")
-  const client = await createAuthClient()
-  const { error } = await client.auth.updateUser({ password: parsed.data.password })
-  if (error) redirect("/restablecer?error=expired")
-  await client.auth.signOut()
-  redirect("/login?reset=1")
+export async function resetPassword(form: FormData) {
+  if (!(await allowAuthAttempt())) redirect("/recuperar?error=limited")
+  const token = z.string().min(1).max(500).safeParse(form.get("token"))
+  if (!token.success) redirect("/recuperar?error=invalid")
+  const retry = `/restablecer?token=${encodeURIComponent(token.data)}`
+  const parsed = z.string().min(12).max(128).safeParse(form.get("password"))
+  if (!parsed.success || form.get("password") !== form.get("confirm")) redirect(`${retry}&error=invalid`)
+  try { await getAuth().api.resetPassword({ body: { newPassword: parsed.data, token: token.data }, headers: await headers() }) }
+  catch { redirect(`${retry}&error=unavailable`) }
+  redirect("/login?reset=true")
 }

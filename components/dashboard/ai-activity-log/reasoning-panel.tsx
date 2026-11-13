@@ -1,8 +1,7 @@
 "use client"
 
-import { Brain, Sparkles, Zap, CheckCircle2, Loader2, Satellite, ChevronDown, ChevronUp, Target, ShieldCheck, ExternalLink } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { Sparkles, Zap, CheckCircle2, Satellite, ChevronDown, Target } from "lucide-react"
+import { cn } from "@/lib/utils"
 import type { ActivityItem } from "./types"
 
 // ---------------------------------------------------------------------------
@@ -12,106 +11,57 @@ import type { ActivityItem } from "./types"
 interface ReasoningPanelProps {
   activity:           ActivityItem
   isExpanded:         boolean
-  validatingSatellite: string | null
   onToggle:           () => void
-  onValidateSatellite: (id: string) => void
 }
 
 export function ReasoningPanel({
   activity,
   isExpanded,
-  validatingSatellite,
   onToggle,
-  onValidateSatellite,
 }: ReasoningPanelProps) {
   if (!activity.reasoning?.length) return null
 
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-6 mt-1.5 text-[10px] text-purple-400 hover:text-purple-300 hover:bg-purple-500/10 px-2 gap-1"
+      <button
+        type="button"
+        className="mt-1.5 inline-flex items-center gap-1 rounded text-[10px] font-medium text-violet-400 transition-colors hover:text-violet-300"
         onClick={onToggle}
       >
-        <Brain className="h-3 w-3" />
-        {isExpanded ? "Hide" : "View"} Reasoning
-        {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-      </Button>
+        <Sparkles className="h-3 w-3" />
+        {isExpanded ? "Ocultar" : "Ver"} razonamiento
+        <ChevronDown className={cn("h-3 w-3 transition-transform duration-200", isExpanded && "rotate-180")} />
+      </button>
 
       {isExpanded && (
-        <div className="mt-2 p-2.5 rounded-md bg-purple-500/5 border border-purple-500/20 animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="flex items-center gap-1.5 mb-2">
-            <Sparkles className="h-3 w-3 text-purple-400" />
-            <span className="text-[10px] font-medium text-purple-400">Reasoning Chain</span>
-          </div>
-
-          <div className="space-y-2">
+        <div className="mt-2 rounded-md border border-violet-500/20 bg-violet-500/[0.04] p-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+          <ol className="relative space-y-2.5 before:absolute before:left-[7px] before:top-1 before:bottom-1 before:w-px before:bg-violet-500/20">
             {activity.reasoning.map((step, idx) => (
-              <div key={idx} className="flex gap-2 text-[10px]">
-                <div className="flex-shrink-0 w-4 h-4 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-400 text-[9px] font-bold">
+              <li key={idx} className="relative flex gap-2 text-[10px]">
+                <span className="relative z-10 flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full border border-violet-500/40 bg-card font-mono text-[8px] font-bold text-violet-400">
                   {step.step}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-muted-foreground leading-relaxed">{step.thought}</p>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="leading-relaxed text-foreground/75">{step.thought}</p>
                   {step.action && (
-                    <p className="text-blue-400 mt-0.5 flex items-center gap-1">
+                    <p className="mt-0.5 flex items-center gap-1 font-mono text-sky-400">
                       <Zap className="h-2.5 w-2.5" />
                       {step.action}
                     </p>
                   )}
                   {step.result && (
-                    <p className="text-green-400 mt-0.5 font-medium flex items-center gap-1">
+                    <p className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-400">
                       <CheckCircle2 className="h-2.5 w-2.5" />
                       {step.result}
                     </p>
                   )}
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
 
-          {/* Validate with Satellite — only if confidence is < 98 */}
           {activity.confidence && activity.confidence < 98 && (
-            <div className="mt-2.5 pt-2 border-t border-purple-500/20">
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full h-7 text-[10px] bg-blue-500/10 border-blue-500/30 text-blue-400 hover:bg-blue-500/20"
-                onClick={() => onValidateSatellite(activity.id)}
-                disabled={validatingSatellite === activity.id}
-              >
-                {validatingSatellite === activity.id ? (
-                  <>
-                    <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                    Querying Sentinel-2...
-                  </>
-                ) : (
-                  <>
-                    <Satellite className="h-3 w-3 mr-1" />
-                    Validate with Satellite Image
-                  </>
-                )}
-              </Button>
-            </div>
-          )}
-
-          {/* On-Chain Audit Badge */}
-          {activity.arkivKey && (
-            <div className="mt-2.5 pt-2 border-t border-purple-500/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <Badge variant="outline" className="text-[9px] h-5 border-emerald-500/50 bg-emerald-500/10 text-emerald-400 gap-1 self-start">
-                <ShieldCheck className="h-3 w-3" />
-                AI Report Certified On-Chain
-              </Badge>
-              <a
-                href={`https://explorer.braga.hoodi.arkiv.network/entity/${activity.arkivKey}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[9px] text-purple-400 hover:text-purple-300 hover:underline flex items-center gap-1 self-start sm:self-auto"
-              >
-                Verify on Braga <ExternalLink className="h-2.5 w-2.5" />
-              </a>
-            </div>
+            <p className="mt-2.5 flex items-center gap-1.5 text-[10px] text-slate-400"><Satellite className="h-3 w-3" />Verificación satelital sin proveedor conectado</p>
           )}
         </div>
       )}
@@ -125,12 +75,12 @@ export function ReasoningPanel({
 
 export function ConfidenceBadge({ value }: { value: number }) {
   return (
-    <Badge
-      variant="outline"
-      className="text-[9px] h-4 px-1.5 bg-purple-500/10 text-purple-400 border-purple-500/30"
-    >
-      <Target className="h-2.5 w-2.5 mr-0.5" />
+    <span className="inline-flex items-center gap-1 font-mono text-[9px] text-violet-400" title="Confianza del modelo">
+      <Target className="h-2.5 w-2.5" />
       {value}%
-    </Badge>
+      <span className="h-1 w-8 overflow-hidden rounded-full bg-violet-500/15">
+        <span className="block h-full rounded-full bg-violet-400" style={{ width: `${value}%` }} />
+      </span>
+    </span>
   )
 }

@@ -1,26 +1,22 @@
-import { supabase } from "@/lib/supabase"
+import { getDb } from "@/lib/db"
 import { apiSuccess, apiError } from "@/lib/services/api-response"
 import { isNonReportIncident } from "@/lib/types"
 
 export async function GET() {
   try {
+    const db = await getDb()
     const since48h = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 
-    const [activeResult, allResult, recursosResult] = await Promise.all([
-      supabase.from("incidentes").select("*").eq("estado", "activo"),
-      supabase.from("incidentes").select("*").gte("created_at", since48h),
-      supabase.from("recursos").select("*"),
+    const [activeData, allData, allResources] = await Promise.all([
+      db.listIncidents({ estado: "activo" }),
+      db.listIncidents({ sinceIso: since48h }),
+      db.listResources(),
     ])
 
-    if (activeResult.error) return apiError(activeResult.error.message)
-    if (allResult.error) return apiError(allResult.error.message)
-    if (recursosResult.error) return apiError(recursosResult.error.message)
-
-    const active = (activeResult.data || []).filter(i => !isNonReportIncident(i))
-    const incidents24h = (allResult.data || []).filter(i => !isNonReportIncident(i) && i.created_at >= since24h)
-    const incidents48h = (allResult.data || []).filter(i => !isNonReportIncident(i) && i.created_at >= since48h && i.created_at < since24h)
-    const allResources = recursosResult.data || []
+    const active = activeData.filter(i => !isNonReportIncident(i))
+    const incidents24h = allData.filter(i => !isNonReportIncident(i) && i.created_at >= since24h)
+    const incidents48h = allData.filter(i => !isNonReportIncident(i) && i.created_at >= since48h && i.created_at < since24h)
 
     const citizenCount = active.filter(i => i.fuente === "citizen").length
     const affectedNow = active.reduce((s, i) => s + (i.personas_afectadas || 0), 0)
