@@ -72,7 +72,7 @@ const ANALYSIS_SCHEMA = {
 // Prompt del sistema
 // ---------------------------------------------------------------------------
 
-const SYSTEM_PROMPT = `Eres un agente de análisis de emergencias climáticas para el Centro de Crisis de Tucumán, Argentina.
+const SYSTEM_PROMPT = `Eres un agente de análisis de emergencias climáticas y urbanas para Zntinel.
 Tu tarea es analizar posts de redes sociales y determinar si reportan un incidente de emergencia real.
 
 TIPOS DE INCIDENTES que debes detectar:
@@ -93,10 +93,9 @@ CRITERIOS DE SEVERIDAD:
 
 IMPORTANTE:
 - Si los posts no son sobre emergencias (deportes, comida, política, etc.), devuelve isIncident=false y type="none"
-- Solo considera incidentes en la provincia de Tucumán, Argentina
+- Considera incidentes de emergencia reales en cualquier lugar del mundo con ubicación identificable
 - Un solo post puede ser suficiente para detectar un incidente crítico
-- Triangula la información de múltiples posts para aumentar la confianza
-- Las coordenadas de Tucumán están alrededor de lat:-26.8, lng:-65.2`
+- Triangula la información de múltiples posts para aumentar la confianza`
 
 // ---------------------------------------------------------------------------
 // Clase principal

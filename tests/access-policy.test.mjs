@@ -9,6 +9,7 @@ const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(ts.transp
 const read = file => readFileSync(new URL(file, import.meta.url), "utf8")
 const { isPublicPath, isServicePath, roleCanAccess } = await import(moduleUrl(read("../lib/access-policy.ts")))
 const { isNonReportIncident } = await import(moduleUrl(read("../lib/types.ts")))
+const { inReportArea } = await import(moduleUrl(read("../lib/report-area.ts")))
 
 test("citizen pages and verification stay public; operational routes require a session", () => {
   for (const path of ["/", "/mapa", "/reportar", "/seguimiento/123", "/auditoria", "/login", "/recuperar", "/restablecer", "/auth/callback"]) assert.equal(isPublicPath(path, "GET"), true, path)
@@ -51,4 +52,25 @@ test("historical simulation and external non-report rows are excluded without de
   assert.equal(isNonReportIncident({ fuente: "sensor", fuente_detalles: { source_api: "usgs" } }), true)
   assert.equal(isNonReportIncident({ fuente: "citizen", fuente_detalles: {} }), false)
   assert.equal(isNonReportIncident({ fuente: "social", fuente_detalles: {} }), false)
+})
+
+test("citizen reporting accepts valid global coordinates and rejects out-of-range values", () => {
+  for (const point of [
+    { lat: 40.4168, lng: -3.7038 },
+    { lat: 35.6762, lng: 139.6503 },
+    { lat: 19.4326, lng: -99.1332 },
+    { lat: -34.6037, lng: -58.3816 },
+    { lat: -33.8688, lng: 151.2093 },
+  ]) {
+    assert.equal(inReportArea(point), true)
+  }
+  for (const invalid of [
+    { lat: 91, lng: 0 },
+    { lat: -91, lng: 0 },
+    { lat: 0, lng: 181 },
+    { lat: 0, lng: -181 },
+    { lat: Number.NaN, lng: 0 },
+  ]) {
+    assert.equal(inReportArea(invalid), false)
+  }
 })

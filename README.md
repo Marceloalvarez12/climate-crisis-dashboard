@@ -1,4 +1,4 @@
-# Zntinel — Centro de crisis de Tucumán
+# Zntinel — Alerta temprana y coordinación de emergencias
 
 Repositorio principal: [climate-crisis-dashboard](https://github.com/Marceloalvarez12/climate-crisis-dashboard).
 Producción: [climate-crisis-dashboard.vercel.app](https://climate-crisis-dashboard.vercel.app).
@@ -54,7 +54,7 @@ El globo consulta por separado /api/public/globo/{nasa,usgs,gdacs,enso,local}. N
 
 ## Integraciones
 
-- Social: solo menciones con #AlertaTucuman (configurable). OpenRouter → Gemini → reglas. Los reportes simulados se rechazan y una ubicación no identificable no se reemplaza por coordenadas aleatorias.
+- Social: solo menciones con #AlertaZntinel (configurable). OpenRouter → Gemini → reglas. Los reportes simulados se rechazan y una ubicación no identificable no se reemplaza por coordenadas aleatorias.
 - Neon/PostgreSQL: datos y sesiones persistentes; credenciales solo del servidor y autorización por perfil activo.
 - ZK: los artefactos reales están incluidos en zk/build. La prueba se verifica localmente; faltantes o pruebas inválidas fallan cerradas. Ver zk/README.md.
 - Stellar: solo invoca el contrato configurado cuando STELLAR_ZK_VK_SHA256 coincide con la clave local; sin ello la verificación es local y se informa como tal.

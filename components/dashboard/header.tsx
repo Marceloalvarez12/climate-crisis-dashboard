@@ -38,7 +38,7 @@ export function DashboardHeader() {
         <div className="hidden h-6 w-px bg-border sm:block" />
         <div className="hidden leading-tight sm:block">
           <p className="text-[12px] font-semibold tracking-tight text-white">Centro de control</p>
-          <p className="text-[10px] text-slate-400">San Miguel de Tucumán</p>
+          <p className="text-[10px] text-slate-400">Operaciones en tiempo real</p>
         </div>
       </div>
 

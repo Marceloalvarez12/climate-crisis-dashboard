@@ -22,8 +22,7 @@ export function useLocation() {
     try {
       let result: Point
       if (address) {
-        const params = new URLSearchParams({ q: address, format: "jsonv2", limit: "1",
-          countrycodes: "ar", viewbox: "-65.5,-26.5,-65,-27", bounded: "1" })
+        const params = new URLSearchParams({ q: address, format: "jsonv2", limit: "1" })
         const res = await fetch("https://nominatim.openstreetmap.org/search?" + params, {
           signal: AbortSignal.timeout(6000), headers: { "Accept-Language": "es" },
         })
@@ -38,7 +37,7 @@ export function useLocation() {
       if (sequence.current !== id) return
       if (!inReportArea(result)) {
         setBusy(false)
-        setMessage("Tu ubicación está fuera de cobertura. Marcá el lugar del incidente en Tucumán.")
+        setMessage("No se pudieron validar las coordenadas. Marcá el lugar en el mapa.")
         return
       }
       choose(result)
@@ -52,5 +51,5 @@ export function useLocation() {
 
   const outside = !!point && !inReportArea(point)
   return { point, choose, locate, busy, outside,
-    message: outside ? "Fuera de cobertura. Elegí un punto en San Miguel de Tucumán o alrededores." : message }
+    message: outside ? "Las coordenadas no son válidas. Elegí un punto en el mapa." : message }
 }

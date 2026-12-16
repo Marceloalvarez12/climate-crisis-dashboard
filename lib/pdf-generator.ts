@@ -393,7 +393,7 @@ export function generateGeneralReport(
   doc.setFontSize(7)
   doc.setFont("helvetica", "bold")
   doc.setTextColor(...C.slate500)
-  doc.text("CLIMATE CRISIS DASHBOARD - DEFENSA CIVIL - SAN MIGUEL DE TUCUMAN", M, y)
+  doc.text("ZNTINEL - CENTRO DE COORDINACION DE EMERGENCIAS", M, y)
   doc.setFont("courier", "normal")
   doc.setFontSize(6.5)
   doc.text(`Emision: ${fmtDate(new Date().toISOString())}`, LW - M, y - 0.12, { align: "right" })
@@ -837,5 +837,5 @@ export function generateGeneralReport(
   )
   doc.text("Climate Crisis Dashboard (c) 2026", LW - M, footerY + 0.12, { align: "right" })
 
-  doc.save(`Planilla_Operativa_Tucuman_${new Date().toISOString().slice(0, 10)}.pdf`)
+  doc.save(`Planilla_Operativa_Zntinel_${new Date().toISOString().slice(0, 10)}.pdf`)
 }

@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const parsed = ReportSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return apiError("Revisá los datos del reporte.", 400)
   const params = parsed.data
-  if (!inReportArea(params)) return apiError("El lugar está fuera de la zona habilitada.", 400)
+  if (!inReportArea(params)) return apiError("Las coordenadas del reporte no son válidas.", 400)
 
   try {
     const incident = await IncidentService.create({

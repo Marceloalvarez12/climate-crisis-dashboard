@@ -33,7 +33,7 @@ const AnalysisSchema = z.object({
 // Prompt del sistema
 // ---------------------------------------------------------------------------
 
-const SYSTEM_PROMPT = `Eres un agente de análisis de emergencias climáticas para el Centro de Crisis de Tucumán, Argentina.
+const SYSTEM_PROMPT = `Eres un agente de análisis de emergencias climáticas y urbanas para Zntinel.
 Tu tarea es analizar posts de redes sociales y determinar si reportan un incidente de emergencia real.
 
 TIPOS DE INCIDENTES:
@@ -54,7 +54,7 @@ CRITERIOS DE SEVERIDAD:
 
 REGLAS:
 - Ignora posts sobre deportes, comida, política, etc. (isIncident=false, type=none)
-- Solo considera incidentes en Tucumán, Argentina
+- Considera incidentes de emergencia reales en cualquier lugar del mundo con ubicación identificable
 - Devolvé SIEMPRE un JSON válido con TODOS los campos requeridos
 - relatedPostIds debe contener solo IDs de posts que realmente sustenten el incidente`
 

@@ -86,7 +86,7 @@ export default function PublicMapPage() {
   const [sourceFilter, setSourceFilter] = useState<Incident["source"] | "all">("all")
 
   const focusLatam = () => setViewportTarget({ key: Date.now(), lat: -12, lng: -76, zoom: 3 })
-  const focusTucuman = () => setViewportTarget({ key: Date.now(), lat: -26.8241, lng: -65.2226, zoom: 13 })
+  const focusWorld = () => setViewportTarget({ key: Date.now(), lat: 10, lng: -35, zoom: 2 })
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -150,7 +150,7 @@ export default function PublicMapPage() {
     } else {
       setShowEnso(false)
       setSelectedSensorId(null)
-      focusTucuman()
+      focusWorld()
     }
   }
 
@@ -162,7 +162,7 @@ export default function PublicMapPage() {
           <Link href="/" aria-label="Inicio de Zntinel" className="shrink-0"><Image src="/zntinel-logo-trimmed.png" alt="Zntinel" width={382} height={141} className="h-7 w-auto object-contain sm:h-11" priority /></Link>
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold text-white sm:text-base">Mapa ciudadano</h1>
-            <p className="hidden text-xs text-sky-300 sm:block">Tucumán · Red regional El Niño</p>
+            <p className="hidden text-xs text-sky-300 sm:block">Mapa global de emergencias y sensores</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -210,8 +210,8 @@ export default function PublicMapPage() {
             <button type="button" onClick={focusLatam} className="inline-flex h-8 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-200 hover:border-amber-400/60 hover:text-white">
               <Globe2 className="size-3.5 text-amber-400" />Latinoamérica
             </button>
-            <button type="button" onClick={focusTucuman} className="inline-flex h-8 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-200 hover:border-sky-400/60 hover:text-white">
-              <Compass className="size-3.5 text-sky-400" />Tucumán
+            <button type="button" onClick={focusWorld} className="inline-flex h-8 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-200 hover:border-sky-400/60 hover:text-white">
+              <Compass className="size-3.5 text-sky-400" />Vista global
             </button>
           </div>
         </div>

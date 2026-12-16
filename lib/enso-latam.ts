@@ -80,7 +80,7 @@ const MARINE_STATIONS = [
 ] as const
 
 const BASIN_STATIONS = [
-  { id: "basin-tucuman", name: "San Miguel de Tucumán", country: "Argentina", region: "NOA · Cuenca Salí", lat: -26.82, lng: -65.22 },
+  { id: "basin-rosario", name: "Rosario · Río Paraná", country: "Argentina", region: "Cuenca del Plata", lat: -32.95, lng: -60.64 },
   { id: "basin-parana", name: "Resistencia · Cuenca Paraná", country: "Argentina", region: "Litoral", lat: -27.45, lng: -58.99 },
   { id: "basin-piura", name: "Piura", country: "Perú", region: "Costa Norte", lat: -5.19, lng: -80.63 },
   { id: "basin-guayaquil", name: "Guayaquil · Cuenca Guayas", country: "Ecuador", region: "Costa Ecuatoriana", lat: -2.19, lng: -79.89 },

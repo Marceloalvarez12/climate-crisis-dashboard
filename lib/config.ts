@@ -42,7 +42,7 @@ export const CONFIG = {
     SIMULATED_KEY_PREFIX: "SIMULATED",
   },
   SOCIAL: {
-    TRIGGER_HASHTAG: process.env.NEXT_PUBLIC_TRIGGER_HASHTAG || "#AlertaTucuman",
+    TRIGGER_HASHTAG: process.env.NEXT_PUBLIC_TRIGGER_HASHTAG || "#AlertaZntinel",
     MAX_POST_LENGTH: 2200,
     CORROBORATION_CONFIDENCE_BOOST: 5,
     SIMULATED_HASHTAG_PROBABILITY: 0.65,
@@ -68,7 +68,7 @@ export const CONFIG = {
     "sismo", "temblor", "terremoto",
     "emergencia", "evacuacion", "evacuación", "alerta", "defensa civil",
     "rescate", "víctimas", "heridos",
-    "AlertaTucuman", "TucumanAlerta", "TucumanEmergencia",
+    "AlertaZntinel", "ZntinelAlerta", "EmergenciaClimatica",
   ],
 } as const
 

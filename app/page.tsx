@@ -47,15 +47,15 @@ const questions = [
   ],
   [
     "¿Qué emergencias puedo reportar?",
-    "Podés alertar sobre inundaciones, desbordes, incendios, tormentas severas, accidentes, hechos de violencia, saqueos u otras situaciones de riesgo. El reporte ciudadano directo cubre San Miguel de Tucumán y alrededores, mientras el centro operativo también consolida alertas verificadas de toda la provincia.",
+    "Podés alertar sobre inundaciones, desbordes, incendios, tormentas severas, accidentes, hechos de violencia, saqueos u otras situaciones de riesgo desde cualquier lugar del mundo, marcando el punto en el mapa, buscando una dirección o usando GPS.",
   ],
   [
     "¿Quién ve mi ubicación y mis datos?",
     "El punto exacto que marcás solo lo recibe el equipo operativo para orientar la asistencia. En el mapa ciudadano y en el seguimiento público se muestra únicamente una zona aproximada. Tu correo es opcional y nunca se publica.",
   ],
   [
-    "¿Zntinel reemplaza al 911 o garantiza el envío inmediato de ayuda?",
-    "No reemplaza a los servicios oficiales de emergencia. El código confirma que tu reporte quedó registrado y visible para evaluación y asignación de recursos. Ante peligro inmediato de vida, llamá siempre al 911, Bomberos (100) o Defensa Civil (103).",
+    "¿Zntinel reemplaza a los servicios de emergencia o garantiza ayuda inmediata?",
+    "No reemplaza a los servicios oficiales de emergencia. El código confirma que tu reporte quedó registrado y visible para evaluación y asignación de recursos. Ante peligro inmediato de vida, llamá siempre al servicio oficial de emergencias de tu país (911, 112 o línea local de bomberos y defensa civil).",
   ],
   [
     "¿Cómo se asegura que el estado de atención sea real?",
@@ -87,7 +87,7 @@ export default function Home() {
         <div className={wrap + " grid items-center gap-7 py-7 sm:gap-10 sm:py-12 lg:min-h-[min(82svh,880px)] lg:grid-cols-[1fr_1fr] lg:gap-x-4 lg:gap-y-14 lg:pt-20 lg:pb-10"}>
           <div className="mx-auto max-w-xl text-center lg:mx-0 lg:text-left">
             <p className="inline-flex items-center gap-2 rounded-full border border-[#2c343c] bg-[#161c22] px-4 py-2 text-xs font-medium shadow-sm sm:text-sm">
-              <Radio size={16} className="shrink-0 text-[#ff5064]" /> Alerta temprana y coordinación ante emergencias · Tucumán
+              <Radio size={16} className="shrink-0 text-[#ff5064]" /> Alerta temprana y coordinación ante emergencias
             </p>
             <h1 className="mt-6 text-[clamp(2.45rem,5.2vw,5rem)] leading-[1.03] font-bold tracking-[-0.055em]">
               En una emergencia,<br/>cada minuto <span className="text-[#ff364e]">salva vidas.</span>
@@ -115,7 +115,7 @@ export default function Home() {
               Cuando llega una crisis, ver a tiempo es la primera línea de defensa.
             </h2>
             <p className="mt-4 text-base leading-relaxed text-slate-300 sm:text-lg">
-              Ante inundaciones repentinas, crecidas de ríos, incendios o temporales, los pedidos de auxilio suelen quedar fragmentados en redes sociales, mensajes sueltos o líneas colapsadas. Zntinel nace en Tucumán para ordenar esa información crítica, dar visibilidad inmediata a los focos de peligro y acompañar la coordinación real de recursos en territorio.
+              Ante inundaciones repentinas, crecidas de ríos, incendios o temporales, los pedidos de auxilio suelen quedar fragmentados en redes sociales, mensajes sueltos o líneas colapsadas. Zntinel nace para ordenar esa información crítica, dar visibilidad inmediata a los focos de peligro y acompañar la coordinación real de recursos en cualquier territorio.
             </p>
           </div>
           <div className="mt-12 grid gap-6 md:grid-cols-3">
@@ -175,7 +175,7 @@ export default function Home() {
       </section>
     </main>
     <footer className={wrap + " flex flex-wrap items-center justify-between gap-5 border-t border-[#2c343c] py-8 text-sm text-slate-300"}>
-      <span>Zntinel · Alerta temprana y coordinación de emergencias · Tucumán, Argentina</span>
+      <span>Zntinel · Alerta temprana y coordinación de emergencias</span>
       <div className="flex flex-wrap items-center gap-5">
         <Link className="hover:text-white" href="/mapa">Mapa ciudadano</Link>
         <Link className="hover:text-white" href="/auditoria">Auditoría</Link>

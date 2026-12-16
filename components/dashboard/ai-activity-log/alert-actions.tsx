@@ -94,9 +94,9 @@ export function ConfirmActionDialog({ state, onChange, onConfirm }: ConfirmActio
                 <>
                   <p>Se notificará a:</p>
                   <ul className="space-y-1 text-sm">
-                    <li>- Defensa Civil de Tucumán</li>
-                    <li>- Bomberos de la Provincia</li>
-                    <li>- Policía de Tucumán</li>
+                    <li>- Defensa Civil local</li>
+                    <li>- Cuerpo de Bomberos</li>
+                    <li>- Fuerzas de seguridad locales</li>
                   </ul>
                   <p className="font-semibold text-foreground">Ubicación: {state.activity?.location}</p>
                 </>

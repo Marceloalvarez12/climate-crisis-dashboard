@@ -17,7 +17,6 @@ function vector(lat: number, lng: number) {
 const points = land.flatMap((row, i) => Array.from(row, (bit, j) =>
   bit === "1" ? vector((i - 59) * 1.5, j * 360 / row.length - 180) : null
 ).filter(p => p !== null))
-const tucuman = vector(-26.824, -65.2226)
 
 const sources = Object.keys(feeds) as Source[]
 async function load(url: string): Promise<GlobeFeed> {
@@ -139,19 +138,6 @@ export default function Globe() {
           ctx.fill()
         }
       }
-      const [x, y, z] = tucuman
-      if (z * cos + x * sin > 0) {
-        const px = 600 + 599 * (x * cos - z * sin), py = 600 - 599 * y
-        ctx.strokeStyle = "white"
-        ctx.lineWidth = 4
-        ctx.beginPath()
-        ctx.moveTo(px, py - 27)
-        ctx.lineTo(px + 27, py)
-        ctx.lineTo(px, py + 27)
-        ctx.lineTo(px - 27, py)
-        ctx.closePath()
-        ctx.stroke()
-      }
     }
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting
@@ -166,7 +152,7 @@ export default function Globe() {
 
   return <>
     <div className={styles.sphere}>
-    <canvas ref={canvas} width={1200} height={1200} aria-label="Eventos por fuente. El rombo blanco indica Tucumán."
+    <canvas ref={canvas} width={1200} height={1200} aria-label="Globo interactivo de alertas y sensores en tiempo real por fuente."
       className="h-full w-full cursor-grab touch-pan-y rounded-full active:cursor-grabbing"
       onPointerDown={e => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId) }}
       onPointerMove={e => {
@@ -194,7 +180,7 @@ export default function Globe() {
     <div className="absolute -bottom-14 max-[601px]:-bottom-28 left-1/2 flex -translate-x-1/2 items-center gap-2 text-sm text-slate-300">
       <button onClick={() => { angle.current = start; setReset(n => n + 1) }}
         className="flex h-11 items-center gap-2 rounded-full px-3 hover:bg-white/10 hover:text-rose-400">
-        <RotateCcw size={15} />Tucumán
+        <RotateCcw size={15} />Centrar
       </button>
       <button className="grid size-11 place-items-center rounded-full hover:bg-white/10 hover:text-rose-400"
         aria-label={paused ? "Reanudar giro" : "Pausar giro"} onClick={() => setPaused(!paused)}>
@@ -224,7 +210,7 @@ export default function Globe() {
           </button>
         })}
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-slate-400">El rombo señala Tucumán. Se agrupan puntos cercanos y se muestran hasta 50 reportes locales. Las líneas son ilustrativas. Los sensores y eventos internacionales son informativos y no generan despachos.</p>
+      <p className="mt-3 text-xs leading-relaxed text-slate-400">Se agrupan puntos cercanos y se muestran hasta 50 reportes activos de Zntinel. Las líneas son ilustrativas. Los sensores y eventos externos son informativos y no generan despachos.</p>
     </div>
   </>
 }

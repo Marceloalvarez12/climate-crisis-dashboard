@@ -36,7 +36,7 @@ function connectorOptions(): ConnectorOptions {
   return {
     // El hashtag va primero: es el disparador; el resto amplía la búsqueda en APIs reales
     keywords:   [TRIGGER_HASHTAG, ...CONFIG.SEARCH_KEYWORDS],
-    location:   "Tucumán, Argentina",
+    location:   "Global",
     maxResults: 8,
     since:      new Date(Date.now() - 30 * 60 * 1000), // últimos 30 minutos
   }

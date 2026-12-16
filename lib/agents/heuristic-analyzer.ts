@@ -85,7 +85,7 @@ export function analyzePostHeuristically(post: SocialPost): GeminiAnalysis {
     type:                best.type,
     severity,
     confidence,
-    locationName:        place?.nombre ?? post.location ?? "San Miguel de Tucuman",
+    locationName:        place?.nombre ?? post.location ?? "Ubicación reportada",
     coordinatesInferred: place ? { lat: place.lat, lng: place.lng } : undefined,
     affectedPeopleEst:   estimateAffected(text, severity),
     summary:             post.text.length > 180 ? `${post.text.slice(0, 177)}…` : post.text,

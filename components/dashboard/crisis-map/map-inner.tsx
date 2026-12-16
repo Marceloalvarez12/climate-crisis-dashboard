@@ -6,7 +6,7 @@ import type { Incident } from "@/lib/types"
 import { createLeafletIcon, LEAFLET_DARK_STYLES } from "./leaflet-icon"
 import { HeatMapLayer } from "./heat-map-layer"
 
-const MAP_CENTER: [number, number] = [-26.8241, -65.2226]
+const MAP_CENTER: [number, number] = [10, -40]
 
 export type TileStyle = "satellite" | "street" | "topo"
 
@@ -134,9 +134,10 @@ export function MapInner({ incidents, onMarkerClick, tileStyle = "street", focus
     <>
       <style>{containerStyle}</style>
       <MapContainer
-        key={`tucuman-${tileStyle}-${usesFallback ? "fb" : "primary"}`}
+        key={`crisis-map-${tileStyle}-${usesFallback ? "fb" : "primary"}`}
         center={MAP_CENTER}
-        zoom={13}
+        zoom={3}
+        minZoom={2}
         scrollWheelZoom
         preferCanvas={false}
         style={{ height: "100%", width: "100%" }}

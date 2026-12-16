@@ -104,7 +104,7 @@ export default function ReportarPage() {
                 </Button>
                 <div className="flex items-end gap-2">
                   <label className="min-w-0 flex-1">Buscar dirección
-                    <input id="ubicacion" className={field} placeholder="Calle y altura" maxLength={200} value={address}
+                    <input id="ubicacion" className={field} placeholder="Calle, ciudad o país" maxLength={200} value={address}
                       onChange={e => { setAddress(e.target.value); choose(null); setError("") }}
                       onKeyDown={e => {
                         if (e.key !== "Enter") return
