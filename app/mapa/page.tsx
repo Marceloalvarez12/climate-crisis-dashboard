@@ -1,13 +1,16 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import Image from "next/image"
 import useSWR from "swr"
 import useSWRInfinite from "swr/infinite"
-import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X, Waves, Globe2, Compass, Users, ChevronDown } from "lucide-react"
+import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X, Waves, Globe2, Compass, Users, ChevronDown, Share2, Code2, Check, Copy } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { ShareAlertBar } from "@/components/shared/share-alert-bar"
+import { PUBLIC_APP_URL, buildIncidentShareText, buildMapEmbedSnippet } from "@/lib/public-incident"
 import type { Incident } from "@/lib/types"
 import type { IncidentSortBy } from "@/lib/db"
 import type { EnsoLevel, EnsoSensorKind, EnsoSnapshot } from "@/lib/enso-latam"
@@ -108,17 +111,52 @@ export default function PublicMapPage() {
   const [sourceFilter, setSourceFilter] = useState<Incident["source"] | "all">("all")
   const [timeWindow, setTimeWindow] = useState<TimeWindow>("all")
   const [sortBy, setSortBy] = useState<IncidentSortBy>("recent")
+  const [isEmbed, setIsEmbed] = useState(false)
+  const [showShareModal, setShowShareModal] = useState(false)
+  const [embedPreset, setEmbedPreset] = useState<"current" | "enso" | "flood">("current")
+  const [copiedEmbed, setCopiedEmbed] = useState(false)
+  const [origin, setOrigin] = useState(PUBLIC_APP_URL)
+  const autoFocusedRef = useRef<string | null>(null)
 
   const focusLatam = () => setViewportTarget({ key: Date.now(), lat: -12, lng: -76, zoom: 3 })
   const focusWorld = () => setViewportTarget({ key: Date.now(), lat: 10, lng: -35, zoom: 2 })
 
   useEffect(() => {
+    setOrigin(window.location.origin)
     const params = new URLSearchParams(window.location.search)
-    const id = params.get("reporte")
-    if (id && /^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(id)) setReportId(id)
+    if (params.get("embed") === "1") setIsEmbed(true)
+
+    const reportParam = params.get("reporte")
+    const incParam = params.get("incidente") || reportParam
+    if (reportParam && /^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(reportParam)) {
+      setReportId(reportParam)
+    }
+    if (incParam && /^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(incParam)) {
+      setSelectedId(incParam)
+    }
+
+    const tipoParam = params.get("tipo")
+    if (tipoParam && Object.hasOwn(TYPE_LABELS, tipoParam)) {
+      setTypeFilter(tipoParam as Incident["type"])
+    }
+    const winParam = params.get("window")
+    if (winParam === "all" || winParam === "24h" || winParam === "7d" || winParam === "30d") {
+      setTimeWindow(winParam)
+    }
+
     if (params.get("capa") === "enso") {
       setShowEnso(true)
       setViewportTarget({ key: Date.now(), lat: -12, lng: -76, zoom: 3 })
+    }
+
+    if (params.has("lat") && params.has("lng")) {
+      const lat = Number(params.get("lat"))
+      const lng = Number(params.get("lng"))
+      const rawZoom = Number(params.get("zoom"))
+      if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+        const zoom = Number.isFinite(rawZoom) ? Math.min(16, Math.max(2, Math.round(rawZoom))) : 9
+        setViewportTarget({ key: Date.now(), lat, lng, zoom })
+      }
     }
   }, [])
 
@@ -202,8 +240,65 @@ export default function PublicMapPage() {
   )
   const selectedSensor = point || busy || !showEnso ? undefined : ensoSensors.find((s) => s.id === selectedSensorId)
   const selected = point || busy || selectedSensor ? undefined : visibleIncidents.find((i) => i.id === selectedId) ??
-    visibleIncidents.find((i) => i.id === reportId && i.source === "citizen")
+    visibleIncidents.find((i) => i.id === reportId)
   const isMyReport = !!selected && selected.id === reportId && selected.source === "citizen"
+
+  useEffect(() => {
+    const targetId = selectedId || reportId
+    if (!targetId || autoFocusedRef.current === targetId) return
+    const match = visibleIncidents.find((i) => i.id === targetId)
+    if (!match) return
+    autoFocusedRef.current = targetId
+    setViewportTarget({
+      key: Date.now(),
+      lat: match.coordinates.lat,
+      lng: match.coordinates.lng,
+      zoom: 10,
+    })
+  }, [selectedId, reportId, visibleIncidents])
+
+  const currentMapSharePath = useMemo(() => {
+    if (selected) return `/seguimiento/${selected.id}`
+    const params = new URLSearchParams()
+    if (showEnso) params.set("capa", "enso")
+    if (typeFilter !== "all") params.set("tipo", typeFilter)
+    if (timeWindow !== "all") params.set("window", timeWindow)
+    const qs = params.toString()
+    return qs ? `/mapa?${qs}` : "/mapa"
+  }, [selected, showEnso, typeFilter, timeWindow])
+
+  const currentMapShareText = useMemo(() => {
+    if (selected) {
+      return buildIncidentShareText({
+        tipo: selected.type,
+        severidad: selected.severity,
+        ubicacion: selected.location,
+        personasAfectadas: selected.affectedPeople,
+      })
+    }
+    if (showEnso) {
+      return "Monitoreo El Niño · Latinoamérica y alertas activas en tiempo real en Zntinel:"
+    }
+    return "Mapa global de emergencias, inundaciones y alertas verificadas en tiempo real en Zntinel:"
+  }, [selected, showEnso])
+
+  const embedSnippet = useMemo(() => {
+    if (embedPreset === "enso") {
+      return buildMapEmbedSnippet({ baseUrl: origin, enso: true })
+    }
+    if (embedPreset === "flood") {
+      return buildMapEmbedSnippet({ baseUrl: origin, tipo: "flood", window: "30d" })
+    }
+    return buildMapEmbedSnippet({
+      baseUrl: origin,
+      enso: showEnso,
+      tipo: typeFilter,
+      window: timeWindow,
+      lat: selected?.coordinates.lat,
+      lng: selected?.coordinates.lng,
+      zoom: selected ? 10 : undefined,
+    })
+  }, [embedPreset, origin, showEnso, typeFilter, timeWindow, selected])
 
   const toggleEnsoLayer = () => {
     if (!showEnso) {
@@ -221,35 +316,45 @@ export default function PublicMapPage() {
 
   return (
     <div className="flex h-[100dvh] min-h-[360px] flex-col bg-[#0a0c10] text-foreground">
-      {/* Header público */}
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-800 bg-[#0d1014] px-3 py-3 sm:gap-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-          <Link href="/" aria-label="Inicio de Zntinel" className="shrink-0"><Image src="/zntinel-logo-trimmed.png" alt="Zntinel" width={382} height={141} className="h-7 w-auto object-contain sm:h-11" priority /></Link>
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold text-white sm:text-base">Mapa ciudadano</h1>
-            <p className="hidden text-xs text-sky-300 sm:block">Mapa global de emergencias y sensores</p>
+      {/* Header público (oculto en modo embed) */}
+      {!isEmbed && (
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-800 bg-[#0d1014] px-3 py-3 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <Link href="/" aria-label="Inicio de Zntinel" className="shrink-0"><Image src="/zntinel-logo-trimmed.png" alt="Zntinel" width={382} height={141} className="h-7 w-auto object-contain sm:h-11" priority /></Link>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-semibold text-white sm:text-base">Mapa ciudadano</h1>
+              <p className="hidden text-xs text-sky-300 sm:block">Mapa global de emergencias y sensores</p>
+            </div>
           </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <Button
-            variant="outline"
-            className={showEnso
-              ? "h-11 shrink-0 border-amber-400/60 bg-amber-400/15 px-2.5 text-amber-200 hover:bg-amber-400/20 sm:px-3.5"
-              : "h-11 shrink-0 px-2.5 sm:px-3.5"}
-            aria-pressed={showEnso}
-            onClick={toggleEnsoLayer}
-          >
-            <Waves className="size-4 text-amber-400" />
-            <span className="hidden min-[380px]:inline">El Niño</span>
-            <span className="hidden md:inline">· LatAm</span>
-          </Button>
-          <Button variant="outline" className="h-11 shrink-0 px-2.5 sm:px-3.5" aria-expanded={filters} onClick={() => setFilters(!filters)}>
-            <Search className="size-4" />
-            <span className="hidden min-[360px]:inline">Filtros</span>
-            {query || typeFilter !== "all" || sourceFilter !== "all" || timeWindow !== "all" || sortBy !== "recent" ? " •" : ""}
-          </Button>
-        </div>
-      </header>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <Button
+              variant="outline"
+              className={showEnso
+                ? "h-11 shrink-0 border-amber-400/60 bg-amber-400/15 px-2.5 text-amber-200 hover:bg-amber-400/20 sm:px-3.5"
+                : "h-11 shrink-0 px-2.5 sm:px-3.5"}
+              aria-pressed={showEnso}
+              onClick={toggleEnsoLayer}
+            >
+              <Waves className="size-4 text-amber-400" />
+              <span className="hidden min-[380px]:inline">El Niño</span>
+              <span className="hidden md:inline">· LatAm</span>
+            </Button>
+            <Button variant="outline" className="h-11 shrink-0 px-2.5 sm:px-3.5" aria-expanded={filters} onClick={() => setFilters(!filters)}>
+              <Search className="size-4" />
+              <span className="hidden min-[360px]:inline">Filtros</span>
+              {query || typeFilter !== "all" || sourceFilter !== "all" || timeWindow !== "all" || sortBy !== "recent" ? " •" : ""}
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 shrink-0 border-emerald-500/35 bg-emerald-500/10 px-2.5 text-emerald-200 hover:bg-emerald-500/20 sm:px-3.5"
+              onClick={() => setShowShareModal(true)}
+            >
+              <Share2 className="size-4" />
+              <span className="hidden sm:inline">Compartir</span>
+            </Button>
+          </div>
+        </header>
+      )}
 
       {showEnso && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-[#12161f] px-3 py-2 text-xs sm:px-6">
@@ -330,14 +435,44 @@ export default function PublicMapPage() {
         <MapInner
           incidents={visibleIncidents}
           ensoSensors={ensoSensors}
-          point={point}
+          point={isEmbed ? null : point}
           selected={selected}
           selectedSensor={selectedSensor}
           viewportTarget={viewportTarget}
-          onSelect={id => { choose(null); setSelectedSensorId(null); setSelectedId(id); setFilters(false) }}
+          onSelect={id => { autoFocusedRef.current = id; choose(null); setSelectedSensorId(null); setSelectedId(id); setFilters(false) }}
           onSelectSensor={id => { choose(null); setSelectedId(null); setReportId(null); setSelectedSensorId(id); setFilters(false) }}
-          onChange={value => { setSelectedId(null); setSelectedSensorId(null); setReportId(null); setFilters(false); choose(value) }}
+          onChange={value => { if (isEmbed) return; setSelectedId(null); setSelectedSensorId(null); setReportId(null); setFilters(false); choose(value) }}
         />
+
+        {/* Barra flotante compacta para modo embed en medios */}
+        {isEmbed && (
+          <div className="absolute right-3 top-3 z-[1000] flex flex-wrap items-center gap-1.5 rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-white pr-1">
+              <span className="size-2 rounded-full bg-rose-500 animate-pulse" />
+              Zntinel en vivo
+            </span>
+            <button
+              type="button"
+              onClick={toggleEnsoLayer}
+              className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
+                showEnso
+                  ? "border-amber-400/60 bg-amber-400/15 text-amber-200"
+                  : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-white"
+              }`}
+            >
+              <Waves className="size-3 text-amber-400" />
+              El Niño
+            </button>
+            <a
+              href={selected ? `/seguimiento/${selected.id}` : "/mapa"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25"
+            >
+              Abrir / Reportar <ArrowUpRight className="size-3" />
+            </a>
+          </div>
+        )}
 
         {/* Error de carga */}
         {error && (
@@ -456,9 +591,26 @@ export default function PublicMapPage() {
                   )}
                 </div>
                 <p className="mt-1.5 text-xs text-zinc-500">{selected.timestamp.toLocaleString("es-AR")} {selected.source === "citizen" ? "· Ubicación aproximada" : ""}</p>
-                {isMyReport && <Link href={`/seguimiento/${selected.id}`} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:underline">
-                  Ver seguimiento <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>}
+                <div className="mt-3 space-y-2 border-t border-zinc-800 pt-2.5">
+                  <ShareAlertBar
+                    compact
+                    urlPath={`/seguimiento/${selected.id}`}
+                    shareText={buildIncidentShareText({
+                      tipo: selected.type,
+                      severidad: selected.severity,
+                      ubicacion: selected.location,
+                      personasAfectadas: selected.affectedPeople,
+                    })}
+                  />
+                  <Link
+                    href={`/seguimiento/${selected.id}`}
+                    target={isEmbed ? "_blank" : undefined}
+                    rel={isEmbed ? "noopener noreferrer" : undefined}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:underline"
+                  >
+                    {isMyReport ? "Ver seguimiento de tu reporte" : "Seguimiento y tarjeta pública"} <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               </div>
               <button type="button" aria-label="Cerrar detalle" onClick={() => { setSelectedId(null); setReportId(null) }} className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"><X className="h-4 w-4" /></button>
             </div>
@@ -524,33 +676,128 @@ export default function PublicMapPage() {
         </div>
       </div>
 
-      <footer className="shrink-0 border-t border-zinc-800 bg-[#10151c] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1" aria-live="polite">
-            <p className="font-semibold text-white">{point ? "¿Es acá el incidente?" : "¿Dónde pasó?"}</p>
-            <p className={message ? "text-sm text-amber-300" : "text-sm text-zinc-300"}>
-              {message || (point ? "Arrastrá el marcador azul para ajustar el lugar." : "Tocá el mapa o buscá la dirección al reportar.")}
-            </p>
+      {!isEmbed && (
+        <footer className="shrink-0 border-t border-zinc-800 bg-[#10151c] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1" aria-live="polite">
+              <p className="font-semibold text-white">{point ? "¿Es acá el incidente?" : "¿Dónde pasó?"}</p>
+              <p className={message ? "text-sm text-amber-300" : "text-sm text-zinc-300"}>
+                {message || (point ? "Arrastrá el marcador azul para ajustar el lugar." : "Tocá el mapa o buscá la dirección al reportar.")}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              {point ? <Button variant="outline" className="h-12" onClick={() => choose(null)}>Borrar</Button> :
+                <Button variant="outline" className="h-12 px-3" aria-label="Usar mi ubicación" disabled={busy}
+                  onClick={() => { setReportId(null); setSelectedId(null); setSelectedSensorId(null); void locate() }}>
+                  {busy ? <Loader2 className="animate-spin" /> : <LocateFixed />}<span className="hidden min-[440px]:inline">Mi ubicación</span>
+                </Button>}
+              <Button className="h-12 flex-1 bg-red-600 text-base font-semibold text-white hover:bg-red-700 sm:px-7"
+                disabled={outside || busy} onClick={() => {
+                  try {
+                    if (point) sessionStorage.setItem("report-point", JSON.stringify(point))
+                    else sessionStorage.removeItem("report-point")
+                  } catch { /* El formulario también permite elegir el lugar. */ }
+                  window.location.assign("/reportar")
+                }}>
+                <MapPinPlus />{point ? "Reportar acá" : "Reportar incidente"}
+              </Button>
+            </div>
           </div>
-          <div className="flex gap-2">
-            {point ? <Button variant="outline" className="h-12" onClick={() => choose(null)}>Borrar</Button> :
-              <Button variant="outline" className="h-12 px-3" aria-label="Usar mi ubicación" disabled={busy}
-                onClick={() => { setReportId(null); setSelectedId(null); setSelectedSensorId(null); void locate() }}>
-                {busy ? <Loader2 className="animate-spin" /> : <LocateFixed />}<span className="hidden min-[440px]:inline">Mi ubicación</span>
-              </Button>}
-            <Button className="h-12 flex-1 bg-red-600 text-base font-semibold text-white hover:bg-red-700 sm:px-7"
-              disabled={outside || busy} onClick={() => {
-                try {
-                  if (point) sessionStorage.setItem("report-point", JSON.stringify(point))
-                  else sessionStorage.removeItem("report-point")
-                } catch { /* El formulario también permite elegir el lugar. */ }
-                window.location.assign("/reportar")
-              }}>
-              <MapPinPlus />{point ? "Reportar acá" : "Reportar incidente"}
-            </Button>
+        </footer>
+      )}
+
+      {showShareModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Compartir o insertar mapa en vivo"
+          className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setShowShareModal(false)}
+        >
+          <div
+            className="w-full max-w-lg space-y-5 rounded-2xl border border-zinc-700 bg-[#0f141b] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-white">Compartir o insertar mapa en vivo</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Difundí alertas por WhatsApp y X o integrá el mapa interactivo en medios, portales y organismos.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar ventana de compartir"
+                onClick={() => setShowShareModal(false)}
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                {selected ? "Compartir alerta seleccionada" : "Compartir vista actual"}
+              </p>
+              <ShareAlertBar urlPath={currentMapSharePath} shareText={currentMapShareText} />
+            </div>
+
+            <div className="space-y-3 border-t border-zinc-800 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sky-300">
+                  <Code2 className="size-4" />
+                  Insertar en medios / web (iframe)
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["current", "Vista actual"],
+                      ["enso", "El Niño · LatAm"],
+                      ["flood", "Inundaciones"],
+                    ] as const
+                  ).map(([presetKey, label]) => (
+                    <button
+                      key={presetKey}
+                      type="button"
+                      onClick={() => setEmbedPreset(presetKey)}
+                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+                        embedPreset === presetKey
+                          ? "border-sky-400/60 bg-sky-500/15 text-sky-200"
+                          : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] leading-relaxed text-zinc-300 select-all">
+                {embedSnippet}
+              </pre>
+
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 w-full border-sky-500/40 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(embedSnippet)
+                    setCopiedEmbed(true)
+                    toast.success("Código iframe copiado")
+                    setTimeout(() => setCopiedEmbed(false), 2000)
+                  } catch {
+                    toast.error("Seleccioná el bloque superior para copiarlo")
+                  }
+                }}
+              >
+                {copiedEmbed ? <Check className="size-4 text-emerald-300" /> : <Copy className="size-4" />}
+                {copiedEmbed ? "Código HTML copiado" : "Copiar código HTML (iframe)"}
+              </Button>
+            </div>
           </div>
         </div>
-      </footer>
+      )}
     </div>
   )
 }

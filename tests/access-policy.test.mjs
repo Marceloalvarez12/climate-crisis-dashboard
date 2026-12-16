@@ -12,7 +12,9 @@ const { isNonReportIncident } = await import(moduleUrl(read("../lib/types.ts")))
 const { inReportArea } = await import(moduleUrl(read("../lib/report-area.ts")))
 
 test("citizen pages and verification stay public; operational routes require a session", () => {
-  for (const path of ["/", "/mapa", "/reportar", "/seguimiento/123", "/auditoria", "/login", "/recuperar", "/restablecer", "/auth/callback"]) assert.equal(isPublicPath(path, "GET"), true, path)
+  for (const path of ["/", "/mapa", "/reportar", "/seguimiento/123", "/seguimiento/123/opengraph-image", "/opengraph-image", "/auditoria", "/login", "/recuperar", "/restablecer", "/auth/callback"]) assert.equal(isPublicPath(path, "GET"), true, path)
+  assert.equal(isPublicPath("/opengraph-image", "HEAD"), true)
+  assert.equal(isPublicPath("/opengraph-image", "POST"), false)
   for (const path of ["/panel", "/admin", "/admin/users", "/api/incidentes", "/api/recursos", "/api/operaciones", "/api/agent-logs", "/api/analytics", "/api/simulacion", "/reportar-admin", "/api/public-private", "/api/cron/ingest"]) assert.equal(isPublicPath(path, "GET"), false, path)
   assert.equal(isPublicPath("/api/cron/ingest", "POST"), false)
 })

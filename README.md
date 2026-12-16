@@ -23,8 +23,8 @@ Sin credenciales, las páginas ciudadanas pueden cargarse pero las operaciones q
 - / presenta Zntinel, el mapa y el seguimiento ciudadano. El globo usa puntos derivados de Natural Earth (world-atlas, 1:110m).
 - /panel: centro de control para perfiles activos.
 - /admin: solo administradores; control del agente, umbrales, conexiones, usuarios y recursos.
-- /mapa y /reportar permiten marcar el lugar, usar GPS o buscar una dirección sin registro. POST /api/public/reportes guarda el incidente directamente en Neon y devuelve el ID de seguimiento. No requiere ZK, Stellar ni Arkiv.
-- /seguimiento/[id]: seguimiento público con ubicación aproximada, sin contacto ni prueba completa.
+- /mapa y /reportar permiten marcar el lugar, usar GPS o buscar una dirección sin registro, además de compartir vistas por WhatsApp/X e insertar el mapa en medios mediante `/mapa?embed=1` (con filtros opcionales `capa=enso`, `tipo`, `window`, `lat`/`lng`/`zoom` o enlace directo `?incidente=<id>`). POST /api/public/reportes guarda el incidente directamente en Neon y devuelve el ID de seguimiento. No requiere ZK, Stellar ni Arkiv.
+- /seguimiento/[id]: seguimiento público con ubicación aproximada, tarjeta OpenGraph dinámica (`1200×630`) y difusión directa, sin exponer contacto ni prueba completa.
 - /auditoria y /stellar-auditoria: consultas de comprobantes; una verificación local no implica una transacción blockchain.
 
 Los permisos se verifican en proxy.ts y en las operaciones administrativas. API_SECRET solo habilita las APIs de servicio /api/agent y /api/social/mention (y como respaldo en /api/cron/ingest); CRON_SECRET habilita exclusivamente /api/cron/ingest con Authorization: Bearer. Ninguno otorga acceso a usuarios, administración o despacho. No usar NEXT_PUBLIC_API_SECRET ni NEXT_PUBLIC_CRON_SECRET.

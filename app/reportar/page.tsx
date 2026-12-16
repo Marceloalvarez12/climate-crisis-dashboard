@@ -5,8 +5,10 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import { CheckCircle2, Copy, LocateFixed, MapPin, Search, Send } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
+import { ShareAlertBar } from "@/components/shared/share-alert-bar"
 import { Button } from "@/components/ui/button"
 import { useLocation } from "@/components/reportar/use-location"
+import { buildIncidentShareText } from "@/lib/public-incident"
 import { inReportArea } from "@/lib/report-area"
 import type { CitizenReport } from "@/lib/types"
 
@@ -19,7 +21,13 @@ export default function ReportarPage() {
   const [address, setAddress] = useState("")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
-  const [result, setResult] = useState<{ id: string; mail?: string }>()
+  const [result, setResult] = useState<{
+    id: string
+    mail?: string
+    tipo: CitizenReport["tipo"]
+    severidad: CitizenReport["severidad"]
+    personasAfectadas: number
+  }>()
   const [copy, setCopy] = useState("Copiar enlace")
 
   useEffect(() => {
@@ -62,7 +70,13 @@ export default function ReportarPage() {
         setError(data.error || "No se pudo confirmar el envío.")
         return
       }
-      setResult({ id: data.incident.id, mail: data.mail })
+      setResult({
+        id: data.incident.id,
+        mail: data.mail,
+        tipo: payload.tipo,
+        severidad: payload.severidad,
+        personasAfectadas: Number.isFinite(payload.personasAfectadas) ? Math.max(0, payload.personasAfectadas || 0) : 0,
+      })
       window.scrollTo(0, 0)
     } catch {
       setError("No pudimos confirmar el envío. Revisá tu conexión.")
@@ -86,9 +100,22 @@ export default function ReportarPage() {
               catch { setCopy("Copiá el código de arriba") }
             }}><Copy />{copy}</Button>
           </div>
+          <div className={panel + " text-left"}>
+            <p className="text-sm font-semibold text-zinc-200">Difundir alerta con vecinos o equipos cercanos</p>
+            <p className="text-xs text-zinc-400">El enlace público muestra solo zona aproximada y nunca publica tu correo ni ubicación exacta.</p>
+            <ShareAlertBar
+              urlPath={tracking}
+              shareText={buildIncidentShareText({
+                tipo: result.tipo,
+                severidad: result.severidad,
+                ubicacion: "Reporte ciudadano · zona aproximada",
+                personasAfectadas: result.personasAfectadas,
+              })}
+            />
+          </div>
           {result.mail && <p>{result.mail === "sent" ? "Enviamos el enlace a tu correo." : "No se pudo confirmar el envío del correo. Guardá el código."}</p>}
           <Button asChild className="h-12 w-full"><Link href={tracking}>Ver seguimiento</Link></Button>
-          <Link className="block py-3 text-sky-300" href={"/mapa?reporte=" + result.id}>Ver en el mapa</Link>
+          <Link className="block py-3 text-sky-300" href={"/mapa?incidente=" + result.id}>Ver en el mapa</Link>
         </main>
       ) : (
         <main className="mx-auto max-w-5xl px-3 py-5 sm:px-6 sm:py-8">

@@ -138,6 +138,7 @@ async function local(): Promise<{ events: GlobeEvent[]; total: number }> {
       AND NOT (fuente = 'sensor' AND COALESCE(fuente_detalles->>'source_api', '') IN ('usgs', 'eonet'))`
   const [{ rows }, countResult] = await Promise.all([
     getPool().query<{
+      id: string
       latitud: number
       longitud: number
       tipo: string
@@ -147,7 +148,7 @@ async function local(): Promise<{ events: GlobeEvent[]; total: number }> {
       fuente_detalles: Record<string, unknown> | null
       created_at: Date
     }>(`
-      SELECT latitud, longitud, tipo, ubicacion, personas_afectadas, fuente, fuente_detalles, created_at
+      SELECT id, latitud, longitud, tipo, ubicacion, personas_afectadas, fuente, fuente_detalles, created_at
       FROM incidentes
       ${whereClause}
       ORDER BY CASE severidad WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC, created_at DESC
@@ -164,7 +165,7 @@ async function local(): Promise<{ events: GlobeEvent[]; total: number }> {
       lng: isCitizen ? Math.round(row.longitud * 100) / 100 : row.longitud,
       title: `${labels[row.tipo] || "Incidente"} · ${place}`,
       date: row.created_at.toISOString(),
-      url: "/mapa",
+      url: "/mapa?incidente=" + encodeURIComponent(row.id),
       affectedPeople: affected > 0 ? affected : undefined,
       impact: affected === 1 ? "1 persona afectada" : affected > 1 ? `${affected.toLocaleString("es-AR")} personas afectadas` : "Sin evacuados reportados",
     }
