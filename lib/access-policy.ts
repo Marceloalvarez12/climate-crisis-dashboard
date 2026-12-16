@@ -10,8 +10,9 @@ export function isPublicPath(path: string, method: string): boolean {
 }
 
 export const isServicePath = (path: string) => ["/api/agent", "/api/social/mention"].includes(path)
+export const isCronPath = (path: string) => path === "/api/cron/ingest"
 
 export function roleCanAccess(path: string, method: string, role: string): boolean {
-  if (matches(path, "/admin") || (path === "/api/agent" && method !== "GET")) return role === "admin"
+  if (matches(path, "/admin") || isCronPath(path) || (path === "/api/agent" && method !== "GET")) return role === "admin"
   return !path.startsWith("/api/") || method === "GET" || ["admin", "operador"].includes(role)
 }

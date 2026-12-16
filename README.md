@@ -27,7 +27,7 @@ Sin credenciales, las páginas ciudadanas pueden cargarse pero las operaciones q
 - /seguimiento/[id]: seguimiento público con ubicación aproximada, sin contacto ni prueba completa.
 - /auditoria y /stellar-auditoria: consultas de comprobantes; una verificación local no implica una transacción blockchain.
 
-Los permisos se verifican en proxy.ts y en las operaciones administrativas. API_SECRET solo habilita las APIs de servicio /api/agent y /api/social/mention; no otorga acceso a usuarios, administración o despacho. No usar NEXT_PUBLIC_API_SECRET.
+Los permisos se verifican en proxy.ts y en las operaciones administrativas. API_SECRET solo habilita las APIs de servicio /api/agent y /api/social/mention (y como respaldo en /api/cron/ingest); CRON_SECRET habilita exclusivamente /api/cron/ingest con Authorization: Bearer. Ninguno otorga acceso a usuarios, administración o despacho. No usar NEXT_PUBLIC_API_SECRET ni NEXT_PUBLIC_CRON_SECRET.
 
 ## Base de datos
 
@@ -54,6 +54,7 @@ El globo consulta por separado /api/public/globo/{nasa,usgs,gdacs,enso,local}. N
 
 ## Integraciones
 
+- Ingesta oficial: `/api/cron/ingest` sincroniza de forma idempotente alertas reales y verificadas desde GDACS (ONU OCHA / Comisión Europea), INMET Alert-AS CAP (Brasil) y NOAA NWS CAP (alertas Severe/Extreme con polígono), deduplicando por identificador oficial sin reabrir incidentes atendidos ni cerrar incidentes automáticamente.
 - Social: solo menciones con #AlertaZntinel (configurable). OpenRouter → Gemini → reglas. Los reportes simulados se rechazan y una ubicación no identificable no se reemplaza por coordenadas aleatorias.
 - Neon/PostgreSQL: datos y sesiones persistentes; credenciales solo del servidor y autorización por perfil activo.
 - ZK: los artefactos reales están incluidos en zk/build. La prueba se verifica localmente; faltantes o pruebas inválidas fallan cerradas. Ver zk/README.md.

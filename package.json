@@ -16,7 +16,8 @@
     "db:setup": "npm run auth:secret && npm run db:migrate",
     "db:admin": "tsx scripts/db-admin.ts",
     "test:database": "tsx --test tests/database.test.ts",
-    "db:check": "tsx scripts/db-check.ts"
+    "db:check": "tsx scripts/db-check.ts",
+    "ingest:official": "tsx scripts/official-ingest.ts"
   },
   "dependencies": {
     "@arkiv-network/sdk": "^0.6.8",

@@ -2,9 +2,16 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuth } from "@/lib/auth-server"
 import { getStaffProfile } from "@/lib/auth"
 import { timingSafeEqual } from "node:crypto"
-import { isPublicPath, isServicePath, roleCanAccess } from "@/lib/access-policy"
+import { isCronPath, isPublicPath, isServicePath, roleCanAccess } from "@/lib/access-policy"
 import { checkRateLimit, RateLimitUnavailableError, type RateLimitResult } from "@/lib/rate-limit"
 import { CONFIG } from "@/lib/config"
+
+function safeSecretEquals(supplied: string | null | undefined, configured: string | undefined): boolean {
+  if (!supplied || !configured) return false
+  const a = Buffer.from(supplied)
+  const b = Buffer.from(configured)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 /**
  * Sesión verificada y perfil activo para el centro operativo.
@@ -46,10 +53,16 @@ export async function proxy(request: NextRequest) {
   }
   if (isPublicPath(pathname, request.method)) return NextResponse.next()
   const supplied = request.headers.get("x-api-secret")
-  const configured = process.env.API_SECRET
-  if (isServicePath(pathname) && supplied && configured) {
-    const a = Buffer.from(supplied), b = Buffer.from(configured)
-    if (a.length === b.length && timingSafeEqual(a, b)) return NextResponse.next()
+  if (isServicePath(pathname) && safeSecretEquals(supplied, process.env.API_SECRET)) {
+    return NextResponse.next()
+  }
+  const authHeader = request.headers.get("authorization")
+  const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null
+  if (
+    isCronPath(pathname) &&
+    (safeSecretEquals(bearer, process.env.CRON_SECRET) || safeSecretEquals(supplied, process.env.API_SECRET))
+  ) {
+    return NextResponse.next()
   }
   const response = NextResponse.next()
   try {

@@ -7,13 +7,14 @@ import ts from "typescript"
 
 const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } }).outputText).toString("base64")}`
 const read = file => readFileSync(new URL(file, import.meta.url), "utf8")
-const { isPublicPath, isServicePath, roleCanAccess } = await import(moduleUrl(read("../lib/access-policy.ts")))
+const { isCronPath, isPublicPath, isServicePath, roleCanAccess } = await import(moduleUrl(read("../lib/access-policy.ts")))
 const { isNonReportIncident } = await import(moduleUrl(read("../lib/types.ts")))
 const { inReportArea } = await import(moduleUrl(read("../lib/report-area.ts")))
 
 test("citizen pages and verification stay public; operational routes require a session", () => {
   for (const path of ["/", "/mapa", "/reportar", "/seguimiento/123", "/auditoria", "/login", "/recuperar", "/restablecer", "/auth/callback"]) assert.equal(isPublicPath(path, "GET"), true, path)
-  for (const path of ["/panel", "/admin", "/admin/users", "/api/incidentes", "/api/recursos", "/api/operaciones", "/api/agent-logs", "/api/analytics", "/api/simulacion", "/reportar-admin", "/api/public-private"]) assert.equal(isPublicPath(path, "GET"), false, path)
+  for (const path of ["/panel", "/admin", "/admin/users", "/api/incidentes", "/api/recursos", "/api/operaciones", "/api/agent-logs", "/api/analytics", "/api/simulacion", "/reportar-admin", "/api/public-private", "/api/cron/ingest"]) assert.equal(isPublicPath(path, "GET"), false, path)
+  assert.equal(isPublicPath("/api/cron/ingest", "POST"), false)
 })
 
 test("a tracking UUID is public only for GET and never grants a mutation", () => {
@@ -28,8 +29,12 @@ test("roles protect administration, agent scans and operational mutations", () =
     assert.equal(roleCanAccess("/admin", "GET", role), false)
     assert.equal(roleCanAccess("/admin/users", "POST", role), false)
     assert.equal(roleCanAccess("/api/agent", "POST", role), false)
+    assert.equal(roleCanAccess("/api/cron/ingest", "GET", role), false)
+    assert.equal(roleCanAccess("/api/cron/ingest", "POST", role), false)
   }
   assert.equal(roleCanAccess("/admin", "GET", "admin"), true)
+  assert.equal(roleCanAccess("/api/cron/ingest", "GET", "admin"), true)
+  assert.equal(roleCanAccess("/api/cron/ingest", "POST", "admin"), true)
   assert.equal(roleCanAccess("/api/recursos", "PATCH", "operador"), true)
   assert.equal(roleCanAccess("/api/recursos", "PATCH", "visualizador"), false)
   assert.equal(roleCanAccess("/api/incidentes", "DELETE", "agente_ia"), false)
@@ -38,7 +43,9 @@ test("roles protect administration, agent scans and operational mutations", () =
 test("service credentials never grant access to administration or dispatch", () => {
   assert.equal(isServicePath("/api/agent"), true)
   assert.equal(isServicePath("/api/social/mention"), true)
-  for (const path of ["/admin", "/api/recursos", "/api/incidentes/arkiv-dispatch", "/api/social/mention/extra"]) assert.equal(isServicePath(path), false)
+  assert.equal(isCronPath("/api/cron/ingest"), true)
+  for (const path of ["/admin", "/api/recursos", "/api/incidentes/arkiv-dispatch", "/api/social/mention/extra", "/api/cron/ingest"]) assert.equal(isServicePath(path), false)
+  for (const path of ["/admin", "/api/agent", "/api/cron/ingest/extra"]) assert.equal(isCronPath(path), false)
 })
 
 test("missing database configuration rejects instead of seeding a demo database", async () => {

@@ -1,0 +1,29 @@
+name: Official Alerts Ingest
+
+on:
+  schedule:
+    - cron: "15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger Zntinel official disaster & CAP ingest
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://climate-crisis-dashboard.vercel.app' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          API_SECRET: ${{ secrets.API_SECRET }}
+        run: |
+          if [ -n "$CRON_SECRET" ]; then
+            curl -fsS -X POST "${APP_URL%/}/api/cron/ingest" \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              -H "Accept: application/json"
+          elif [ -n "$API_SECRET" ]; then
+            curl -fsS -X POST "${APP_URL%/}/api/cron/ingest" \
+              -H "x-api-secret: $API_SECRET" \
+              -H "Accept: application/json"
+          else
+            echo "::notice::Configure CRON_SECRET (or API_SECRET) in GitHub repository secrets and Vercel env vars to enable hourly official ingestion."
+          fi
