@@ -93,11 +93,12 @@ async function local(): Promise<GlobeEvent[]> {
     longitud: number
     tipo: string
     ubicacion: string
+    personas_afectadas: number
     fuente: string
     fuente_detalles: Record<string, unknown> | null
     created_at: Date
   }>(`
-    SELECT latitud, longitud, tipo, ubicacion, fuente, fuente_detalles, created_at
+    SELECT latitud, longitud, tipo, ubicacion, personas_afectadas, fuente, fuente_detalles, created_at
     FROM incidentes
     WHERE estado = 'activo'
       AND NOT (fuente_detalles @> '{"simulated":true}' OR fuente_detalles @> '{"simulation_engine":true}')
@@ -107,10 +108,11 @@ async function local(): Promise<GlobeEvent[]> {
     const isCitizen = row.fuente === "citizen"
     const pending = row.fuente === "social" && row.fuente_detalles?.validated !== true
     const place = isCitizen ? "Zona aproximada" : `${row.ubicacion}${pending ? " (en verificación)" : ""}`
+    const impact = row.personas_afectadas > 0 ? ` · ${row.personas_afectadas.toLocaleString("es-AR")} afectados` : ""
     return {
       lat: isCitizen ? Math.round(row.latitud * 100) / 100 : row.latitud,
       lng: isCitizen ? Math.round(row.longitud * 100) / 100 : row.longitud,
-      title: `${labels[row.tipo] || "Incidente"} · ${place}`,
+      title: `${labels[row.tipo] || "Incidente"} · ${place}${impact}`,
       date: row.created_at.toISOString(),
       url: "/mapa",
     }

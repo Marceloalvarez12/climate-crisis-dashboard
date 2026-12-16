@@ -69,6 +69,13 @@ function MapEvents({ point, onChange, selected, selectedSensor, viewportTarget }
   return null
 }
 
+function formatCompactPeople(count: number): string {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "").replace(".", ",")}M`
+  if (count >= 10_000) return `${Math.round(count / 1_000)} mil`
+  if (count >= 1_000) return `${(count / 1_000).toFixed(1).replace(/\.0$/, "").replace(".", ",")} mil`
+  return String(count)
+}
+
 export function LocationPickerMap(props: Props) {
   const { point, onChange, incidents, onSelect, ensoSensors, selectedSensor, onSelectSensor } = props
   return (
@@ -91,12 +98,25 @@ export function LocationPickerMap(props: Props) {
             eventHandlers={{ click: () => onSelectSensor?.(sensor.id) }} />
         )
       })}
-      {incidents?.map(i => (
-        <Marker key={i.id} position={i.coordinates} title={i.location}
-          icon={L.divIcon({ className: "", iconSize: [40, 40],
-            html: `<div style="margin:9px;width:22px;height:22px;border-radius:50%;background:${colors[i.severity]};border:3px solid white;box-shadow:0 1px 6px #0008"></div>` })}
-          eventHandlers={{ click: () => onSelect?.(i.id) }} />
-      ))}
+      {incidents?.map(i => {
+        const hasPeople = i.affectedPeople > 0
+        const color = colors[i.severity]
+        const halo = i.severity === "critical" ? `box-shadow:0 0 0 5px ${color}44,0 2px 8px #0009` : "box-shadow:0 1px 6px #0008"
+        const badge = hasPeople
+          ? `<div style="position:absolute;top:33px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:1.5px 6px;border-radius:999px;background:rgba(9,12,18,0.92);border:1.5px solid ${color};color:#fff;font:700 10px/1.25 system-ui,-apple-system,sans-serif;box-shadow:0 2px 8px #000b;letter-spacing:-0.01em;">${formatCompactPeople(i.affectedPeople)} afec.</div>`
+          : ""
+        const title = hasPeople ? `${i.location} · ${i.affectedPeople.toLocaleString("es-AR")} personas afectadas` : i.location
+        return (
+          <Marker key={i.id} position={i.coordinates} title={title} zIndexOffset={hasPeople ? 400 : 100}
+            icon={L.divIcon({
+              className: "",
+              iconSize: [40, 40],
+              iconAnchor: [20, 20],
+              html: `<div style="position:relative;width:40px;height:40px;"><div style="position:absolute;top:9px;left:9px;width:22px;height:22px;border-radius:50%;background:${color};border:3px solid white;${halo};"></div>${badge}</div>`,
+            })}
+            eventHandlers={{ click: () => onSelect?.(i.id) }} />
+        )
+      })}
       {point && <Marker position={point} icon={pin} draggable zIndexOffset={1000}
         title="Lugar del incidente" eventHandlers={{ dragend: e => {
           const { lat, lng } = e.target.getLatLng()

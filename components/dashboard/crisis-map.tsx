@@ -421,7 +421,9 @@ export function CrisisMap() {
                       <Badge variant="outline" className="text-[9px] h-4 px-1">
                         {incidentTypeLabel(incident.type)}
                       </Badge>
-                      <span className="text-[9px] text-muted-foreground">{incident.affectedPeople} afectados</span>
+                      <span className={incident.affectedPeople > 0 ? "text-[9px] font-semibold text-rose-300" : "text-[9px] text-muted-foreground"}>
+                        {incident.affectedPeople > 0 ? `${incident.affectedPeople.toLocaleString("es-AR")} afectados` : "Sin evacuados"}
+                      </span>
                     </div>
                   </div>
                 </div>

@@ -13,6 +13,7 @@ export interface EnsoMetrics {
   rain24hMm?: number
   riverDischargeM3s?: number
   riverMeanM3s?: number
+  areaPopulation?: number
 }
 
 export interface EnsoSensor {
@@ -80,20 +81,20 @@ const MARINE_STATIONS = [
 ] as const
 
 const BASIN_STATIONS = [
-  { id: "basin-rosario", name: "Rosario · Río Paraná", country: "Argentina", region: "Cuenca del Plata", lat: -32.95, lng: -60.64 },
-  { id: "basin-parana", name: "Resistencia · Cuenca Paraná", country: "Argentina", region: "Litoral", lat: -27.45, lng: -58.99 },
-  { id: "basin-piura", name: "Piura", country: "Perú", region: "Costa Norte", lat: -5.19, lng: -80.63 },
-  { id: "basin-guayaquil", name: "Guayaquil · Cuenca Guayas", country: "Ecuador", region: "Costa Ecuatoriana", lat: -2.19, lng: -79.89 },
-  { id: "basin-cali", name: "Cali · Vertiente Pacífico", country: "Colombia", region: "Andes / Pacífico", lat: 3.45, lng: -76.53 },
-  { id: "basin-portoalegre", name: "Porto Alegre · Guaíba", country: "Brasil", region: "Sur de Brasil", lat: -30.03, lng: -51.23 },
-  { id: "basin-manaos", name: "Manaos · Río Amazonas", country: "Brasil", region: "Amazonia", lat: -3.12, lng: -60.02 },
-  { id: "basin-santacruz", name: "Santa Cruz de la Sierra", country: "Bolivia", region: "Oriente Boliviano", lat: -17.78, lng: -63.18 },
-  { id: "basin-asuncion", name: "Asunción · Río Paraguay", country: "Paraguay", region: "Cuenca del Plata", lat: -25.26, lng: -57.58 },
-  { id: "basin-montevideo", name: "Montevideo", country: "Uruguay", region: "Cuenca del Plata", lat: -34.9, lng: -56.16 },
-  { id: "basin-santiago", name: "Santiago · Cuenca Maipo", country: "Chile", region: "Zona Central", lat: -33.45, lng: -70.66 },
-  { id: "basin-panama", name: "Ciudad de Panamá", country: "Panamá", region: "Cuenca del Canal", lat: 8.98, lng: -79.52 },
-  { id: "basin-sanjose", name: "San José", country: "Costa Rica", region: "Centroamérica", lat: 9.93, lng: -84.09 },
-  { id: "basin-veracruz", name: "Veracruz", country: "México", region: "Golfo de México", lat: 19.17, lng: -96.13 },
+  { id: "basin-rosario", name: "Rosario · Río Paraná", country: "Argentina", region: "Cuenca del Plata", lat: -32.95, lng: -60.64, areaPopulation: 1700000 },
+  { id: "basin-parana", name: "Resistencia · Cuenca Paraná", country: "Argentina", region: "Litoral", lat: -27.45, lng: -58.99, areaPopulation: 420000 },
+  { id: "basin-piura", name: "Piura", country: "Perú", region: "Costa Norte", lat: -5.19, lng: -80.63, areaPopulation: 1300000 },
+  { id: "basin-guayaquil", name: "Guayaquil · Cuenca Guayas", country: "Ecuador", region: "Costa Ecuatoriana", lat: -2.19, lng: -79.89, areaPopulation: 2700000 },
+  { id: "basin-cali", name: "Cali · Vertiente Pacífico", country: "Colombia", region: "Andes / Pacífico", lat: 3.45, lng: -76.53, areaPopulation: 2300000 },
+  { id: "basin-portoalegre", name: "Porto Alegre · Guaíba", country: "Brasil", region: "Sur de Brasil", lat: -30.03, lng: -51.23, areaPopulation: 4400000 },
+  { id: "basin-manaos", name: "Manaos · Río Amazonas", country: "Brasil", region: "Amazonia", lat: -3.12, lng: -60.02, areaPopulation: 2100000 },
+  { id: "basin-santacruz", name: "Santa Cruz de la Sierra", country: "Bolivia", region: "Oriente Boliviano", lat: -17.78, lng: -63.18, areaPopulation: 1900000 },
+  { id: "basin-asuncion", name: "Asunción · Río Paraguay", country: "Paraguay", region: "Cuenca del Plata", lat: -25.26, lng: -57.58, areaPopulation: 2300000 },
+  { id: "basin-montevideo", name: "Montevideo", country: "Uruguay", region: "Cuenca del Plata", lat: -34.9, lng: -56.16, areaPopulation: 1800000 },
+  { id: "basin-santiago", name: "Santiago · Cuenca Maipo", country: "Chile", region: "Zona Central", lat: -33.45, lng: -70.66, areaPopulation: 6800000 },
+  { id: "basin-panama", name: "Ciudad de Panamá", country: "Panamá", region: "Cuenca del Canal", lat: 8.98, lng: -79.52, areaPopulation: 1900000 },
+  { id: "basin-sanjose", name: "San José", country: "Costa Rica", region: "Centroamérica", lat: 9.93, lng: -84.09, areaPopulation: 1400000 },
+  { id: "basin-veracruz", name: "Veracruz", country: "México", region: "Golfo de México", lat: 19.17, lng: -96.13, areaPopulation: 900000 },
 ] as const
 
 export function classifyEnsoAnomaly(anomalyC: number): EnsoLevel {
@@ -439,7 +440,7 @@ async function loadBasinStations(): Promise<EnsoSensor[]> {
       sourceUrl: OPEN_METEO_FLOOD_DOCS,
       observedAt,
       summary: parts.join(" · ") || "Monitoreo hidrometeorológico activo",
-      metrics: { airTempC, windKmh, rain24hMm, riverDischargeM3s, riverMeanM3s },
+      metrics: { airTempC, windKmh, rain24hMm, riverDischargeM3s, riverMeanM3s, areaPopulation: station.areaPopulation },
     }]
   })
 }

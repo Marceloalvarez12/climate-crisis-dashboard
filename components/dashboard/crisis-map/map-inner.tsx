@@ -157,7 +157,7 @@ export function MapInner({ incidents, onMarkerClick, tileStyle = "street", focus
           if (inc) onMarkerClick(inc)
         }} />
         {incidents.map((incident) => {
-          const icon = createLeafletIcon(incident.severity, incident.type, incident.source)
+          const icon = createLeafletIcon(incident.severity, incident.type, incident.source, incident.affectedPeople)
           if (!icon) return null
           if (!Number.isFinite(incident.coordinates?.lat) || !Number.isFinite(incident.coordinates?.lng)) {
             console.warn("[Map] incident sin coords válidas:", incident.id, incident.coordinates)
@@ -184,7 +184,7 @@ export function MapInner({ incidents, onMarkerClick, tileStyle = "street", focus
                   {incident.sourceDetails.hashtag && (
                     <span>Disparado por: {incident.sourceDetails.hashtag}{(incident.sourceDetails.reports_count ?? 1) > 1 ? ` · ${incident.sourceDetails.reports_count} reportes` : ""}</span>
                   )}
-                  <span>Afectados: {incident.affectedPeople}</span>
+                  <span>{incident.affectedPeople > 0 ? `Afectados: ${incident.affectedPeople.toLocaleString("es-AR")}` : "Sin evacuados reportados"}</span>
                   <span>{incident.timestamp.toLocaleString("es-AR")}</span>
                 </div>
               </Popup>

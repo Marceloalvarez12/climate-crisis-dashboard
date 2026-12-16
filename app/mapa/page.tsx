@@ -5,7 +5,7 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import Image from "next/image"
 import useSWR from "swr"
-import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X, Waves, Globe2, Compass } from "lucide-react"
+import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X, Waves, Globe2, Compass, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { Incident } from "@/lib/types"
 import type { EnsoLevel, EnsoSensorKind, EnsoSnapshot } from "@/lib/enso-latam"
@@ -28,6 +28,7 @@ interface PublicIncident {
   personas_afectadas: number
   fuente:             Incident["source"]
   pendiente_validacion: boolean
+  resumen?:           string
   created_at:         string
 }
 
@@ -71,6 +72,11 @@ const publicFetcher = (url: string) =>
 function formatMetric(value: number, suffix: string, digits = 1, signed = false) {
   const prefix = signed && value >= 0 ? "+" : ""
   return `${prefix}${value.toFixed(digits).replace(".", ",")} ${suffix}`
+}
+
+function formatPopulation(count: number) {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "").replace(".", ",")} M hab.`
+  return `${Math.round(count / 1_000)} mil hab.`
 }
 
 export default function PublicMapPage() {
@@ -121,7 +127,7 @@ export default function PublicMapPage() {
         affectedPeople: i.personas_afectadas,
         timestamp:      new Date(i.created_at),
         source:         i.fuente,
-        sourceDetails:  {},
+        sourceDetails:  i.resumen ? { ai_analysis: { summary: i.resumen } } : {},
         estado:         "activo",
       })),
     [data],
@@ -135,6 +141,10 @@ export default function PublicMapPage() {
     (sourceFilter === "all" || incident.source === sourceFilter) &&
     incident.location.toLocaleLowerCase("es-AR").includes(query.trim().toLocaleLowerCase("es-AR"))
   ), [incidents, typeFilter, sourceFilter, query])
+  const totalAffected = useMemo(
+    () => visibleIncidents.reduce((sum, item) => sum + (item.affectedPeople || 0), 0),
+    [visibleIncidents],
+  )
   const selectedSensor = point || busy || !showEnso ? undefined : ensoSensors.find((s) => s.id === selectedSensorId)
   const selected = point || busy || selectedSensor ? undefined : visibleIncidents.find((i) => i.id === selectedId) ??
     visibleIncidents.find((i) => i.id === reportId && i.source === "citizen")
@@ -331,6 +341,12 @@ export default function PublicMapPage() {
                       <span className="font-mono font-semibold text-white">{formatMetric(selectedSensor.metrics.windKmh, "km/h", 0)}</span>
                     </div>
                   )}
+                  {selectedSensor.metrics.areaPopulation !== undefined && (
+                    <div className="col-span-2 rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5">
+                      <span className="block text-[10px] text-zinc-400">Población del área monitoreada</span>
+                      <span className="font-mono font-semibold text-sky-200">{formatPopulation(selectedSensor.metrics.areaPopulation)}</span>
+                    </div>
+                  )}
                 </div>
 
                 <p className="mt-2.5 text-[11px] text-zinc-400">
@@ -355,8 +371,23 @@ export default function PublicMapPage() {
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium uppercase tracking-wide text-cyan-400">{isMyReport ? "Tu reporte está en el mapa" : SOURCE_LABELS[selected.source]}</p>
                 <p className="mt-1 text-sm font-semibold text-white">{TYPE_LABELS[selected.type]} · {selected.location}</p>
-                <p className="mt-1 text-xs text-zinc-400">Gravedad {SEVERITY_LABELS[selected.severity]} · {selected.affectedPeople} personas afectadas</p>
-                <p className="mt-1 text-xs text-zinc-500">{selected.timestamp.toLocaleString("es-AR")} {selected.source === "citizen" ? "· Ubicación aproximada" : ""}</p>
+                {selected.sourceDetails.ai_analysis?.summary && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">{selected.sourceDetails.ai_analysis.summary}</p>
+                )}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300">
+                    Gravedad {SEVERITY_LABELS[selected.severity]}
+                  </span>
+                  {selected.affectedPeople > 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
+                      <Users className="size-3" />
+                      {selected.affectedPeople.toLocaleString("es-AR")} personas afectadas
+                    </span>
+                  ) : (
+                    <span className="text-xs text-zinc-400">Sin evacuados reportados</span>
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs text-zinc-500">{selected.timestamp.toLocaleString("es-AR")} {selected.source === "citizen" ? "· Ubicación aproximada" : ""}</p>
                 {isMyReport && <Link href={`/seguimiento/${selected.id}`} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:underline">
                   Ver seguimiento <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>}
@@ -393,11 +424,19 @@ export default function PublicMapPage() {
         </div>
 
         {/* Conteo por tipo */}
-        <div className="pointer-events-none absolute bottom-6 right-3 z-[1000] rounded-lg border border-zinc-700/60 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-300 backdrop-blur-sm">
-          <span className="mr-2 inline-block h-2 w-2 rounded-full bg-emerald-400" />
-          {data ? `${visibleIncidents.length} de ${incidents.length}` : "—"} incidentes activos
+        <div className="pointer-events-none absolute bottom-6 right-3 z-[1000] flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-zinc-700/60 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-300 backdrop-blur-sm">
+          <span className="inline-flex items-center">
+            <span className="mr-2 inline-block h-2 w-2 rounded-full bg-emerald-400" />
+            {data ? `${visibleIncidents.length} de ${incidents.length}` : "—"} incidentes activos
+          </span>
+          {totalAffected > 0 && (
+            <span className="inline-flex items-center gap-1 border-l border-zinc-700 pl-2 font-semibold text-rose-300">
+              <Users className="size-3" />
+              {totalAffected.toLocaleString("es-AR")} afectados
+            </span>
+          )}
           {showEnso && ensoData && (
-            <span className="ml-2 border-l border-zinc-700 pl-2 text-amber-300">
+            <span className="border-l border-zinc-700 pl-2 text-amber-300">
               {ensoData.sensors.length} sensores LatAm
             </span>
           )}
