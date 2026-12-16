@@ -87,13 +87,33 @@ async function gdacs(): Promise<GlobeEvent[]> {
 async function local(): Promise<GlobeEvent[]> {
   const labels: Record<string, string> = { fire: "Incendio", flood: "Inundación", storm: "Tormenta",
     accident: "Accidente", violence: "Violencia", looting: "Saqueo", general: "Otro incidente" }
-  const { rows } = await getPool().query(`
-    SELECT round(latitud * 100) / 100 AS lat, round(longitud * 100) / 100 AS lng, tipo, created_at
-    FROM incidentes WHERE fuente = 'citizen' AND estado = 'activo'
-    AND NOT (fuente_detalles @> '{"simulated":true}' OR fuente_detalles @> '{"simulation_engine":true}')
+  const { rows } = await getPool().query<{
+    latitud: number
+    longitud: number
+    tipo: string
+    ubicacion: string
+    fuente: string
+    fuente_detalles: Record<string, unknown> | null
+    created_at: Date
+  }>(`
+    SELECT latitud, longitud, tipo, ubicacion, fuente, fuente_detalles, created_at
+    FROM incidentes
+    WHERE estado = 'activo'
+      AND NOT (fuente_detalles @> '{"simulated":true}' OR fuente_detalles @> '{"simulation_engine":true}')
+      AND NOT (fuente = 'sensor' AND COALESCE(fuente_detalles->>'source_api', '') IN ('usgs', 'eonet'))
     ORDER BY created_at DESC LIMIT 50`)
-  return rows.map(row => ({ lat: row.lat, lng: row.lng, title: (labels[row.tipo] || "Incidente") + " · Zona aproximada",
-    date: row.created_at.toISOString(), url: "/mapa" }))
+  return rows.map(row => {
+    const isCitizen = row.fuente === "citizen"
+    const pending = row.fuente === "social" && row.fuente_detalles?.validated !== true
+    const place = isCitizen ? "Zona aproximada" : `${row.ubicacion}${pending ? " (en verificación)" : ""}`
+    return {
+      lat: isCitizen ? Math.round(row.latitud * 100) / 100 : row.latitud,
+      lng: isCitizen ? Math.round(row.longitud * 100) / 100 : row.longitud,
+      title: `${labels[row.tipo] || "Incidente"} · ${place}`,
+      date: row.created_at.toISOString(),
+      url: "/mapa",
+    }
+  })
 }
 
 const loaders = { usgs, nasa, gdacs, local }

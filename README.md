@@ -50,7 +50,7 @@ La bitácora operativa muestra el último estado guardado de incidentes y recurs
 
 ## Globo público
 
-El globo consulta por separado /api/public/globo/{nasa,usgs,gdacs,local}. NASA EONET aporta incendios y volcanes abiertos (30 días), USGS sismos M4,5+ semanales y GDACS inundaciones y ciclones semanales. La consulta local solo devuelve hasta 50 reportes ciudadanos activos con ubicación redondeada. No inserta eventos externos en Neon.
+El globo consulta por separado /api/public/globo/{nasa,usgs,gdacs,local}. NASA EONET aporta incendios y volcanes abiertos (30 días), USGS sismos M4,5+ semanales y GDACS inundaciones y ciclones semanales. La consulta local devuelve hasta 50 incidentes activos reales (con ubicación redondeada y aproximada para reportes ciudadanos). No inserta eventos externos en Neon.
 
 ## Integraciones
 

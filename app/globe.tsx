@@ -204,8 +204,8 @@ export default function Globe() {
     </div>
     <div className="col-span-full">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Eventos por fuente</h2>
-        <a href="#seguimiento" className="text-sm text-slate-300 hover:text-white">Consultar mi reporte ↗</a>
+        <h2 className="text-lg font-semibold">Monitoreo activo por fuente</h2>
+        <a href="#seguimiento" className="text-sm text-slate-300 hover:text-white">Consultar mi alerta ↗</a>
       </div>
       <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-white/10 bg-[#0e141b] md:grid-cols-4">
         {sources.map(source => {

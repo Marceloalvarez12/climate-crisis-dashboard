@@ -8,8 +8,8 @@ const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 export const metadata: Metadata = {
-  title: 'Zntinel · Centro de crisis de Tucumán',
-  description: 'Mapa ciudadano y centro de control de emergencias en Tucumán',
+  title: 'Zntinel · Alerta temprana y coordinación de emergencias en Tucumán',
+  description: 'Sistema de alerta ciudadana y coordinación operativa en tiempo real para inundaciones, incendios y emergencias en Tucumán.',
   generator: 'v0.app',
   icons: {
     icon: [
