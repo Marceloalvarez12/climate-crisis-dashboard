@@ -45,7 +45,7 @@ def main():
                 page.screenshot(path=str(output / (route.strip("/") + ".png")), full_page=True)
                 checks.append(f"Pantalla pública {route} carga sin excepción JavaScript")
 
-            for route in ("/", "/admin", "/admin?section=users"):
+            for route in ("/panel", "/admin", "/admin?section=users"):
                 page.goto(base + route, wait_until="networkidle")
                 assert urlparse(page.url).path == "/login", page.url
             checks.append("Dashboard y administración redirigen al login sin sesión")
@@ -69,13 +69,12 @@ def main():
                 submitted.append(route.request.post_data_json)
                 route.fulfill(status=503, content_type="application/json", body=json.dumps({"error": "No se pudo guardar el reporte de prueba"}))
 
-            page.route("**/api/incidentes/zk-report", intercept_report)
+            page.route("**/api/public/reportes", intercept_report)
             page.goto(base + "/reportar", wait_until="networkidle")
             page.locator("#ubicacion").fill("Punto manual de prueba")
             page.locator(".leaflet-container").click(position={"x": 180, "y": 140})
-            page.get_by_text("ubicación marcada manualmente", exact=True).wait_for()
-            page.locator("#tipo").click()
-            page.get_by_role("option", name="Incendio", exact=True).click()
+            page.get_by_text("Punto marcado en el mapa", exact=False).wait_for()
+            page.locator("#tipo").select_option("fire")
             page.get_by_role("button", name="Enviar reporte", exact=True).click()
             page.get_by_text("No se pudo guardar el reporte de prueba", exact=True).wait_for()
             assert submitted and -27 <= submitted[0]["lat"] <= -26.5
@@ -100,7 +99,7 @@ def main():
             assert not page.get_by_text("Entidad confirmada", exact=True).count()
             checks.append("El formulario Arkiv rechaza una clave inválida sin mostrar una confirmación")
             api("/api/incidentes/arkiv-verify/not-a-key", expected=400)
-            api("/api/incidentes/zk-report", "POST", {}, expected=400)
+            api("POST", {}, expected=400)
             api("/api/incidentes", "POST", {"large": "x" * (256 * 1024 + 1)}, expected=413)
             checks.append("Entradas inválidas y cuerpo excesivo se rechazan")
             assert not errors, "Errores JavaScript: " + "; ".join(errors)

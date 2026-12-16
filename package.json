@@ -80,6 +80,7 @@
     "react-resizable-panels": "^2.1.7",
     "recharts": "2.15.0",
     "resend": "^6.28.1",
+    "saxes": "^6.0.0",
     "snarkjs": "^0.7.6",
     "sonner": "^1.7.1",
     "swr": "^2.4.1",

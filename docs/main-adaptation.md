@@ -19,7 +19,7 @@ exigen separar ambos productos. La copia `Zntinel-simulador` no fue modificada.
 | Bitácora | Último estado guardado de incidentes y recursos con fecha, fuente y responsable cuando está disponible. No pretende reconstruir un historial que no existe en la base. |
 | Indicadores | Datos consultados, sin tiempo de respuesta inventado. Se conservan textos en español. |
 | Mapa ciudadano | Solo campos públicos; ubicación ciudadana aproximada y validación social basada en confirmación operativa. No inicia ningún motor. |
-| Formulario | Dirección/pin, selección manual independiente del reverse geocoding, timeout del buscador, confirmación sin redirección automática, ID de seguimiento separado del hash Stellar. |
+| Formulario | Selección desde el mapa, GPS o dirección. Guardado directo en Neon y confirmación mediante enlace de seguimiento. |
 | Seguimiento | Consulta específica de recursos por incidente, estado público mínimo, errores de conexión distintos de un 404. |
 | Auditoría | Solo entidades Arkiv confirmadas; pruebas Groth16 reales y ejemplos con artefactos vigentes. Verificación local distinta de transacción confirmada. |
 

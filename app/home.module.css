@@ -1,0 +1,41 @@
+.hero {
+  overflow: clip;
+  background: linear-gradient(100deg,#080b0d 12%,transparent 75%),
+    linear-gradient(#a0bfd60c 1px,transparent 1px) center / 54px 54px,
+    linear-gradient(90deg,#a0bfd60c 1px,transparent 1px) center / 54px 54px,
+    radial-gradient(circle at 74% 50%,#192b3a, transparent 44%);
+}
+.sphere {
+  position: relative;
+  width: min(84%, 560px);
+  aspect-ratio: 1;
+  margin: 0 auto 2rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 22%,#233648 0%,#101c28 40%,#060b11 72%,#152637 100%);
+  box-shadow: inset 5px 7px 19px #98d4ff30,inset -6px -8px 22px #658bb12b,0 0 0 1px #6688a773,0 0 45px #599ada22,0 30px 65px -20px #000b;
+}
+.card {
+  position:absolute;
+  bottom:9%;
+  right:-9%;
+  width:min(260px,75%);
+  padding:14px;
+  background:#101820f5;
+  border:1px solid #384552;
+  box-shadow:0 16px 36px -10px #0009;
+  border-radius:16px;
+}
+@media(max-width:1023px){
+  .sphere {width:min(80%,430px);margin-bottom:3rem}
+}
+@media(max-width:600px){
+  .sphere {margin-bottom:7rem}
+  .card {bottom:-64px;right:-10%;width:95%;padding:10px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .reveal {animation:reveal .45s ease-out}
+}
+@keyframes reveal {
+  from {opacity:0;transform:translateY(5px)}
+  to {opacity:1;transform:translateY(0)}
+}

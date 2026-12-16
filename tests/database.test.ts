@@ -103,3 +103,34 @@ test("HTTP auth rejects foreign origins and rate limits direct login attempts in
   assert.equal(status, 429)
   assert.ok((await getPool().query('SELECT count(*)::int AS count FROM "rateLimit"')).rows[0].count > 0)
 })
+
+test("citizen reports persist directly and expose only approximate public locations", async () => {
+  const { POST } = await import("../app/api/public/reportes/route")
+  const { GET } = await import("../app/api/public/incidentes/route")
+  const { GET: track } = await import("../app/api/incidentes/[id]/route")
+  const { NextRequest } = await import("next/server")
+  const submit = (body: object) => POST(new Request("http://localhost/api/public/reportes", {
+    method: "POST", body: JSON.stringify(body),
+  }))
+  const input = { lat: -26.8241, lng: -65.2226, tipo: "fire", ubicacion: "Dirección privada", descripcion: "Detalle privado" }
+  assert.equal((await submit({ ...input, lat: 0 })).status, 400)
+  assert.equal((await submit({ ...input, fuente: "sensor" })).status, 400)
+  const response = await submit(input)
+  assert.equal(response.status, 201)
+  const result = await response.json()
+  const { id } = result.incident
+  assert.deepEqual(result, { incident: { id } })
+  const row = await db.findIncidentById(id)
+  assert.equal(row?.fuente, "citizen")
+  assert.equal(row?.latitud, input.lat)
+  assert.deepEqual(row?.fuente_detalles, { descripcion: input.descripcion })
+  const publicMap = await (await GET()).json()
+  const tracking = await (await track(new NextRequest("http://localhost/api/incidentes/" + id), { params: Promise.resolve({ id }) })).json()
+  assert.equal(tracking.atencion, "pendiente")
+  for (const view of [publicMap.incidents.find((i: { id: string }) => i.id === id), tracking]) {
+    assert.equal(view.latitud, -26.82)
+    assert.equal(view.longitud, -65.22)
+    assert.notEqual(view.ubicacion, input.ubicacion)
+    assert.doesNotMatch(JSON.stringify(view), /Detalle privado|stellar_audit|zk_proof/)
+  }
+})

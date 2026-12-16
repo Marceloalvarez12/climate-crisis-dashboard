@@ -58,10 +58,10 @@ def main():
                     page.get_by_label("Correo electrónico", exact=True).fill("admin@example.test")
                     page.get_by_label("Contraseña", exact=True).fill("test-password-local")
                     page.get_by_role("button", name="Ingresar", exact=True).click()
-                    page.wait_for_url("http://127.0.0.1:3320/", timeout=20000)
+                    page.wait_for_url("http://127.0.0.1:3320/panel", timeout=20000)
                     for width in (1440, 320):
                         page.set_viewport_size({"width": width, "height": 1000})
-                        for route in ("/", "/admin?section=control", "/admin?section=thresholds", "/admin?section=connections", "/admin?section=users", "/admin?section=resources"):
+                        for route in ("/panel", "/admin?section=control", "/admin?section=thresholds", "/admin?section=connections", "/admin?section=users", "/admin?section=resources"):
                             page.goto("http://127.0.0.1:3320" + route, wait_until="networkidle")
                             assert "/login" not in page.url, "La sesión de prueba no se conservó"
                             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2"), f"Desborde en {route}, ancho {width}"

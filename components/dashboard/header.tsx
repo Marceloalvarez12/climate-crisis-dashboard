@@ -32,7 +32,7 @@ export function DashboardHeader() {
     <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-[#252b30] bg-[#0b0e11] px-4 shadow-[0_6px_24px_rgba(0,0,0,.18)]">
       {/* Left: brand */}
       <div className="flex min-w-0 items-center gap-3">
-        <Link href="/" aria-label="Zntinel, centro de control">
+        <Link href="/panel" aria-label="Zntinel, centro de control">
           <Image src="/zntinel-logo-trimmed.png" alt="Zntinel" width={382} height={141} className="h-8 w-auto object-contain sm:h-11" priority />
         </Link>
         <div className="hidden h-6 w-px bg-border sm:block" />

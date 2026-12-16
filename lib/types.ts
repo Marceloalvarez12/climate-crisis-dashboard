@@ -62,7 +62,7 @@ export interface IncidentSourceDetails {
   contacto?: string
 }
 
-export interface ZkCitizenReport {
+export interface CitizenReport {
   lat: number
   lng: number
   tipo: IncidentType
@@ -71,11 +71,6 @@ export interface ZkCitizenReport {
   personasAfectadas: number
   descripcion?: string
   contacto?: string
-  zoneHash?: number
-  minLat?: number
-  maxLat?: number
-  minLng?: number
-  maxLng?: number
 }
 
 export interface Incident {

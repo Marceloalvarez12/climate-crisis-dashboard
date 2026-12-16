@@ -31,7 +31,7 @@ export async function proxy(request: NextRequest) {
   try {
     const globalQuota = await checkRateLimit(`api:${ip}`)
     if (!globalQuota.allowed) return rejectQuota(globalQuota)
-    if (request.method === "POST" && pathname === "/api/incidentes/zk-report") {
+    if (request.method === "POST" && pathname.replace(/\/+$/, "") === "/api/public/reportes") {
       const quota = await checkRateLimit(`report:${ip}`, CONFIG.RATE_LIMIT.MAX_REPORTS, CONFIG.RATE_LIMIT.REPORT_WINDOW_MS)
       if (!quota.allowed) return rejectQuota(quota)
     }

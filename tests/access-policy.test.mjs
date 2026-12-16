@@ -11,8 +11,8 @@ const { isPublicPath, isServicePath, roleCanAccess } = await import(moduleUrl(re
 const { isNonReportIncident } = await import(moduleUrl(read("../lib/types.ts")))
 
 test("citizen pages and verification stay public; operational routes require a session", () => {
-  for (const path of ["/mapa", "/reportar", "/seguimiento/123", "/auditoria", "/login", "/recuperar", "/restablecer", "/auth/callback"]) assert.equal(isPublicPath(path, "GET"), true, path)
-  for (const path of ["/", "/admin", "/admin/users", "/api/incidentes", "/api/recursos", "/api/operaciones", "/api/agent-logs", "/api/analytics", "/api/simulacion", "/reportar-admin", "/api/public-private"]) assert.equal(isPublicPath(path, "GET"), false, path)
+  for (const path of ["/", "/mapa", "/reportar", "/seguimiento/123", "/auditoria", "/login", "/recuperar", "/restablecer", "/auth/callback"]) assert.equal(isPublicPath(path, "GET"), true, path)
+  for (const path of ["/panel", "/admin", "/admin/users", "/api/incidentes", "/api/recursos", "/api/operaciones", "/api/agent-logs", "/api/analytics", "/api/simulacion", "/reportar-admin", "/api/public-private"]) assert.equal(isPublicPath(path, "GET"), false, path)
 })
 
 test("a tracking UUID is public only for GET and never grants a mutation", () => {

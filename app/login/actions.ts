@@ -17,7 +17,7 @@ export async function login(form: FormData) {
   if (!(await allowAuthAttempt())) redirect("/login?error=limited")
   const parsed = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(128) }).safeParse({ email: form.get("email"), password: form.get("password") })
   if (!parsed.success) redirect("/login?error=invalid")
-  let target = "/"
+  let target = "/panel"
   try {
     const result = await getAuth().api.signInEmail({ body: parsed.data, headers: await headers() })
     const profile = await getStaffProfile(result.user.id)

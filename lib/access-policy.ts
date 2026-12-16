@@ -1,8 +1,9 @@
 const matches = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
 const PUBLIC_PAGES = ["/login", "/recuperar", "/restablecer", "/auth/callback", "/mapa", "/reportar", "/seguimiento", "/auditoria", "/stellar-auditoria"]
-const PUBLIC_APIS = ["/api/auth", "/api/incidentes/arkiv-verify", "/api/incidentes/zk-report", "/api/incidentes/zk-verify", "/api/stellar/verify", "/api/stellar/selector", "/api/stellar/audit", "/api/public"]
+const PUBLIC_APIS = ["/api/auth", "/api/incidentes/arkiv-verify", "/api/incidentes/zk-verify", "/api/stellar/verify", "/api/stellar/selector", "/api/stellar/audit", "/api/public"]
 
 export function isPublicPath(path: string, method: string): boolean {
+  if (path === "/" || path === "/consultar") return method === "GET" || method === "HEAD"
   if (!path.startsWith("/api/")) return PUBLIC_PAGES.some(prefix => matches(path, prefix))
   return PUBLIC_APIS.some(prefix => matches(path, prefix)) ||
     (method === "GET" && /^\/api\/incidentes\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path))

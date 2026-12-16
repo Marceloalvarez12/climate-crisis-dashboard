@@ -20,9 +20,10 @@ Sin credenciales, las páginas ciudadanas pueden cargarse pero las operaciones q
 ## Acceso
 
 - /login, /recuperar y /restablecer: ingreso y recuperación mediante Better Auth, con sesiones persistidas en Neon.
-- /: centro de control para perfiles activos.
+- / presenta Zntinel, el mapa y el seguimiento ciudadano. El globo usa puntos derivados de Natural Earth (world-atlas, 1:110m).
+- /panel: centro de control para perfiles activos.
 - /admin: solo administradores; control del agente, umbrales, conexiones, usuarios y recursos.
-- /mapa y /reportar: acceso ciudadano sin registro.
+- /mapa y /reportar permiten marcar el lugar, usar GPS o buscar una dirección sin registro. POST /api/public/reportes guarda el incidente directamente en Neon y devuelve el ID de seguimiento. No requiere ZK, Stellar ni Arkiv.
 - /seguimiento/[id]: seguimiento público con ubicación aproximada, sin contacto ni prueba completa.
 - /auditoria y /stellar-auditoria: consultas de comprobantes; una verificación local no implica una transacción blockchain.
 
@@ -46,6 +47,10 @@ Despachar mantiene el incidente activo y asigna el recurso mediante compare-and-
 El operador confirma la llegada y libera cada recurso desde el panel. Finalizar atención requiere una acción explícita y recursos liberados. El registro blockchain del despacho no cierra el incidente. No hay temporizadores de viaje, cierre automático ni liberación automática.
 
 La bitácora operativa muestra el último estado guardado de incidentes y recursos, no una reconstrucción completa de cambios históricos. Los eventos del agente se guardan por separado; no se inventan escaneos, fuentes conectadas, cifras ni confianza.
+
+## Globo público
+
+El globo consulta por separado /api/public/globo/{nasa,usgs,gdacs,local}. NASA EONET aporta incendios y volcanes abiertos (30 días), USGS sismos M4,5+ semanales y GDACS inundaciones y ciclones semanales. La consulta local solo devuelve hasta 50 reportes ciudadanos activos con ubicación redondeada. No inserta eventos externos en Neon.
 
 ## Integraciones
 
