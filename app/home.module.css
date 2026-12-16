@@ -16,9 +16,9 @@
 }
 .card {
   position:absolute;
-  bottom:9%;
+  bottom:8%;
   right:-9%;
-  width:min(260px,75%);
+  width:min(300px,84%);
   padding:14px;
   background:#101820f5;
   border:1px solid #384552;
@@ -29,8 +29,8 @@
   .sphere {width:min(80%,430px);margin-bottom:3rem}
 }
 @media(max-width:600px){
-  .sphere {margin-bottom:7rem}
-  .card {bottom:-64px;right:-10%;width:95%;padding:10px}
+  .sphere {margin-bottom:8.5rem}
+  .card {bottom:-82px;right:-8%;width:96%;padding:10px 12px}
 }
 @media(prefers-reduced-motion:no-preference){
   .reveal {animation:reveal .45s ease-out}

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowUpRight, ChevronRight, Pause, Play, RotateCcw } from "lucide-react"
+import { ArrowUpRight, ChevronRight, Pause, Play, RotateCcw, Users } from "lucide-react"
 import useSWR from "swr"
 import { feeds, type GlobeFeed, type Source } from "@/lib/globe-data"
 import styles from "./home.module.css"
@@ -172,7 +172,15 @@ export default function Globe() {
               {new Date(current.date).toLocaleDateString("es-AR", { day: "numeric", month: "short" })}
             </time>
           </span>
-          <span className="mt-1 line-clamp-2 min-h-10 text-sm leading-5 font-medium">{current.title}</span>
+          <span className="mt-1 line-clamp-2 text-sm leading-5 font-medium">{current.title}</span>
+          {current.impact && (
+            <span className={current.affectedPeople
+              ? "mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-rose-500/35 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-200"
+              : "mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-400"}>
+              <Users size={12} className="shrink-0" />
+              <span className="truncate">{current.impact}</span>
+            </span>
+          )}
         </a>
         <button className="grid h-11 w-8 shrink-0 place-items-center rounded-lg hover:bg-white/10" aria-label="Siguiente evento" onClick={() => focus(index + 1)}><ChevronRight size={18}/></button>
       </div>

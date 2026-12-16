@@ -12,5 +12,7 @@ export type GlobeEvent = {
   title: string
   date: string
   url: string
+  impact?: string
+  affectedPeople?: number
 }
 export type GlobeFeed = { events: GlobeEvent[]; updated: string }

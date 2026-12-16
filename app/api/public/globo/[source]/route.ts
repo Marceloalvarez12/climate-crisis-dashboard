@@ -13,17 +13,28 @@ async function download(url: string) {
 const point = z.object({ type: z.literal("Point"), coordinates: z.array(z.number()).min(2) })
 const quake = z.object({
   id: z.string(), geometry: point,
-  properties: z.object({ place: z.string().nullable(), mag: z.number(), time: z.number(), type: z.string() }),
+  properties: z.object({
+    place: z.string().nullable(),
+    mag: z.number(),
+    time: z.number(),
+    type: z.string(),
+    felt: z.number().nullable().optional(),
+  }),
 })
 async function usgs(): Promise<GlobeEvent[]> {
   const res = await download("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson")
   const { features } = z.object({ features: z.array(quake) }).parse(await res.json())
   return features.filter(e => e.properties.type === "earthquake" && e.properties.mag >= 4.5)
-    .map(({ id, geometry: { coordinates: [lng, lat] }, properties: p }) => ({
-      lat, lng, title: `Sismo M${p.mag.toFixed(1)} · ${p.place || "Zona sin nombre"}`,
-      date: new Date(p.time).toISOString(),
-      url: "https://earthquake.usgs.gov/earthquakes/eventpage/" + encodeURIComponent(id),
-    }))
+    .map(({ id, geometry: { coordinates: [lng, lat] }, properties: p }) => {
+      const felt = typeof p.felt === "number" && p.felt > 0 ? Math.round(p.felt) : 0
+      return {
+        lat, lng, title: `Sismo M${p.mag.toFixed(1)} · ${p.place || "Zona sin nombre"}`,
+        date: new Date(p.time).toISOString(),
+        url: "https://earthquake.usgs.gov/earthquakes/eventpage/" + encodeURIComponent(id),
+        affectedPeople: felt > 0 ? felt : undefined,
+        impact: felt === 1 ? "1 persona reportó sentirlo" : felt > 1 ? `${felt.toLocaleString("es-AR")} personas reportaron sentirlo` : "Sin reportes de percepción ciudadana",
+      }
+    })
 }
 
 const natural = z.object({
@@ -41,8 +52,26 @@ async function nasa(): Promise<GlobeEvent[]> {
     const [lng, lat] = latest.coordinates
     const kind = event.categories.some(c => c.id === "wildfires") ? "Incendio" : "Volcán"
     return [{ lng, lat, title: kind + " · " + event.title.replace(/^Wildfire /i, ""),
-      date: latest.date, url: "https://eonet.gsfc.nasa.gov/api/v3/events/" + encodeURIComponent(event.id) }]
+      date: latest.date, url: "https://eonet.gsfc.nasa.gov/api/v3/events/" + encodeURIComponent(event.id),
+      impact: "Detección satelital · sin cifra de afectados" }]
   })
+}
+
+function parseGdacsPopulation(attrValue: string | undefined, text: string | undefined): { count: number; label: string } {
+  const direct = attrValue ? Number(attrValue) : NaN
+  if (Number.isFinite(direct) && direct > 0) {
+    const count = Math.round(direct)
+    return { count, label: count === 1 ? "1 persona afectada (est. GDACS)" : `${count.toLocaleString("es-AR")} personas afectadas (est. GDACS)` }
+  }
+  const stormMatch = text?.match(/\((\d[\d,]*)\s+in\s+Tropical\s+Storm\)/i)
+  if (stormMatch) {
+    const exposed = Number(stormMatch[1].replaceAll(",", ""))
+    if (Number.isFinite(exposed) && exposed > 0) {
+      const n = Math.round(exposed)
+      return { count: n, label: n === 1 ? "1 persona expuesta (GDACS)" : `${n.toLocaleString("es-AR")} personas expuestas (GDACS)` }
+    }
+  }
+  return { count: 0, label: "Sin población afectada reportada" }
 }
 
 async function gdacs(): Promise<GlobeEvent[]> {
@@ -50,12 +79,19 @@ async function gdacs(): Promise<GlobeEvent[]> {
   const parser = new SaxesParser()
   const alerts = new Map<string, GlobeEvent>()
   let fields: Record<string, string> | undefined
+  let popValue: string | undefined
   let tag = ""
   let channel = false
   parser.on("opentag", node => {
     tag = node.name
     if (tag === "channel") channel = true
-    if (tag === "item") fields = Object.create(null)
+    if (tag === "item") {
+      fields = Object.create(null)
+      popValue = undefined
+    }
+    if (fields && tag === "gdacs:population" && typeof node.attributes.value === "string") {
+      popValue = node.attributes.value
+    }
   })
   function append(value: string) {
     if (fields && tag) fields[tag] = (fields[tag] || "") + value
@@ -66,18 +102,25 @@ async function gdacs(): Promise<GlobeEvent[]> {
     tag = ""
     if (node.name !== "item" || !fields) return
     const item = fields
+    const currentPopValue = popValue
     fields = undefined
+    popValue = undefined
     const type = item["gdacs:eventtype"], id = item["gdacs:eventid"]
     if (!["FL", "TC"].includes(type) || !/^\d+$/.test(id)) return
     const date = item["gdacs:datemodified"] || item.pubDate
     const key = type + id
     if (!Number.isFinite(Date.parse(date)) || Date.parse(alerts.get(key)?.date || "") >= Date.parse(date)) return
-    const name = item["gdacs:eventname"] || item["gdacs:country"] || id
+    const country = item["gdacs:country"]?.trim()
+    const baseName = item["gdacs:eventname"]?.trim() || country || id
+    const displayName = country && !baseName.toLowerCase().includes(country.toLowerCase()) ? `${baseName} (${country})` : baseName
+    const pop = parseGdacsPopulation(currentPopValue, item["gdacs:population"])
     alerts.set(key, {
       lat: parseFloat(item["geo:lat"]), lng: parseFloat(item["geo:long"]),
-      title: (type === "TC" ? "Ciclón · " : "Inundación · ") + name,
+      title: (type === "TC" ? "Ciclón · " : "Inundación · ") + displayName,
       date: new Date(date).toISOString(),
       url: `https://www.gdacs.org/report.aspx?eventtype=${type}&eventid=${id}`,
+      affectedPeople: pop.count > 0 ? pop.count : undefined,
+      impact: pop.label,
     })
   })
   parser.write(xml).close()
@@ -108,26 +151,42 @@ async function local(): Promise<GlobeEvent[]> {
     const isCitizen = row.fuente === "citizen"
     const pending = row.fuente === "social" && row.fuente_detalles?.validated !== true
     const place = isCitizen ? "Zona aproximada" : `${row.ubicacion}${pending ? " (en verificación)" : ""}`
-    const impact = row.personas_afectadas > 0 ? ` · ${row.personas_afectadas.toLocaleString("es-AR")} afectados` : ""
+    const affected = row.personas_afectadas > 0 ? row.personas_afectadas : 0
     return {
       lat: isCitizen ? Math.round(row.latitud * 100) / 100 : row.latitud,
       lng: isCitizen ? Math.round(row.longitud * 100) / 100 : row.longitud,
-      title: `${labels[row.tipo] || "Incidente"} · ${place}${impact}`,
+      title: `${labels[row.tipo] || "Incidente"} · ${place}`,
       date: row.created_at.toISOString(),
       url: "/mapa",
+      affectedPeople: affected > 0 ? affected : undefined,
+      impact: affected === 1 ? "1 persona afectada" : affected > 1 ? `${affected.toLocaleString("es-AR")} personas afectadas` : "Sin evacuados reportados",
     }
   })
 }
 
+function formatPopShort(count: number): string {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "").replace(".", ",")} M hab.`
+  return `${Math.round(count / 1_000)} mil hab.`
+}
+
 async function enso(): Promise<GlobeEvent[]> {
   const snapshot = await fetchEnsoLatamSnapshot()
-  return snapshot.sensors.map(sensor => ({
-    lat: sensor.lat,
-    lng: sensor.lng,
-    title: `${sensor.name} · ${sensor.summary}`,
-    date: sensor.observedAt,
-    url: "/mapa?capa=enso",
-  }))
+  return snapshot.sensors.map(sensor => {
+    const pop = sensor.metrics.areaPopulation
+    const impact = pop !== undefined
+      ? `${formatPopShort(pop)} en área monitoreada`
+      : sensor.kind === "index"
+        ? "Índice oceánico regional (NOAA CPC)"
+        : "Sensor oceánico / costero"
+    return {
+      lat: sensor.lat,
+      lng: sensor.lng,
+      title: `${sensor.name} · ${sensor.summary}`,
+      date: sensor.observedAt,
+      url: "/mapa?capa=enso",
+      impact,
+    }
+  })
 }
 
 const loaders = { usgs, nasa, gdacs, enso, local }
