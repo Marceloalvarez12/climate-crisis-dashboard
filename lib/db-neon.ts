@@ -1,10 +1,39 @@
-import type { DataStore } from "./db"
+import type { DataStore, IncidentSortBy, ListIncidentsOptions } from "./db"
 import { getPool, transaction } from "./postgres"
 import { createAccount } from "./accounts"
 
 // SQL identifiers only come from these internal allowlists, never request input.
 const incidentColumns = ["tipo", "severidad", "ubicacion", "latitud", "longitud", "personas_afectadas", "fuente", "fuente_detalles", "estado", "arkiv_key", "arkiv_entity_key", "created_at", "updated_at"]
 const resourceColumns = ["tipo", "nombre", "estado", "ubicacion", "incidente_id", "cantidad", "cantidad_disponible", "updated_at"]
+
+const INCIDENT_ORDER_SQL: Record<IncidentSortBy, string> = {
+  recent: "created_at DESC, id DESC",
+  severity: "CASE severidad WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC, personas_afectadas DESC, created_at DESC",
+  affected: "personas_afectadas DESC, created_at DESC",
+}
+
+function buildIncidentWhere(opts: Omit<ListIncidentsOptions, "limit" | "offset" | "sortBy"> = {}) {
+  const conditions: string[] = []
+  const parameters: unknown[] = []
+  if (opts.estado) { parameters.push(opts.estado); conditions.push(`estado=$${parameters.length}`) }
+  if (opts.sinceIso) { parameters.push(opts.sinceIso); conditions.push(`created_at >= $${parameters.length}`) }
+  if (opts.tipo) { parameters.push(opts.tipo); conditions.push(`tipo=$${parameters.length}`) }
+  if (opts.severidad) { parameters.push(opts.severidad); conditions.push(`severidad=$${parameters.length}`) }
+  if (opts.fuente) { parameters.push(opts.fuente); conditions.push(`fuente=$${parameters.length}`) }
+  if (opts.search && opts.search.trim()) {
+    const escaped = opts.search.trim().replace(/[\\%_]/g, "\\$&")
+    parameters.push(`%${escaped}%`)
+    conditions.push(`ubicacion ILIKE $${parameters.length} ESCAPE '\\'`)
+  }
+  if (opts.onlyReports) {
+    conditions.push("NOT (fuente_detalles @> '{\"simulated\":true}'::jsonb OR fuente_detalles @> '{\"simulation_engine\":true}'::jsonb)")
+    conditions.push("NOT (fuente='sensor' AND COALESCE(fuente_detalles->>'source_api','') IN ('usgs','eonet'))")
+  }
+  return {
+    whereSql: conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "",
+    parameters,
+  }
+}
 function valuesFor(input: object, columns: string[]) {
   return Object.entries(input).filter(([key, value]) => columns.includes(key) && value !== undefined)
 }
@@ -35,13 +64,18 @@ async function update<T>(table: "incidentes" | "recursos", id: string, input: ob
 
 export const neonDb: DataStore = {
   mode: "neon",
-  async listIncidents({ estado, sinceIso, limit } = {}) {
-    const conditions: string[] = [], parameters: unknown[] = []
-    if (estado) { parameters.push(estado); conditions.push(`estado=$${parameters.length}`) }
-    if (sinceIso) { parameters.push(sinceIso); conditions.push(`created_at >= $${parameters.length}`) }
-    let sql = `SELECT * FROM incidentes${conditions.length ? ` WHERE ${conditions.join(" AND ")}` : ""} ORDER BY created_at DESC`
-    if (limit !== undefined) { parameters.push(limit); sql += ` LIMIT $${parameters.length}` }
+  async listIncidents(opts = {}) {
+    const { whereSql, parameters } = buildIncidentWhere(opts)
+    const orderSql = INCIDENT_ORDER_SQL[opts.sortBy ?? "recent"] ?? INCIDENT_ORDER_SQL.recent
+    let sql = `SELECT * FROM incidentes${whereSql} ORDER BY ${orderSql}`
+    if (opts.limit !== undefined) { parameters.push(opts.limit); sql += ` LIMIT $${parameters.length}` }
+    if (opts.offset !== undefined && opts.offset > 0) { parameters.push(opts.offset); sql += ` OFFSET $${parameters.length}` }
     return rows(sql, parameters)
+  },
+  async countIncidents(opts = {}) {
+    const { whereSql, parameters } = buildIncidentWhere(opts)
+    const row = await one<{ total: number }>(`SELECT count(*)::int AS total FROM incidentes${whereSql}`, parameters)
+    return row?.total ?? 0
   },
   findIncidentById: id => one("SELECT * FROM incidentes WHERE id=$1", [id]),
   findIncidentByUbicacion: (location, { estado } = {}) => one(`SELECT * FROM incidentes WHERE ubicacion=$1${estado ? " AND estado=$2" : ""} ORDER BY created_at DESC LIMIT 1`, estado ? [location, estado] : [location]),

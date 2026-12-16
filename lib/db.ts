@@ -19,11 +19,22 @@ export interface Perfil {
   last_sign_in_at?: string | null
 }
 
+export type IncidentSortBy = "recent" | "severity" | "affected"
+
 export interface ListIncidentsOptions {
   estado?: string
   /** created_at >= sinceIso */
   sinceIso?: string
+  tipo?: string
+  severidad?: string
+  fuente?: string
+  /** Búsqueda parcial case-insensitive sobre ubicacion */
+  search?: string
+  /** Excluye filas simuladas y sensores externos (usgs/eonet) directamente en SQL */
+  onlyReports?: boolean
+  sortBy?: IncidentSortBy
   limit?: number
+  offset?: number
 }
 
 export interface DataStore {
@@ -31,6 +42,7 @@ export interface DataStore {
 
   // ── Incidentes ──────────────────────────────────────────────────────────
   listIncidents(opts?: ListIncidentsOptions): Promise<DbIncident[]>
+  countIncidents(opts?: Omit<ListIncidentsOptions, "limit" | "offset" | "sortBy">): Promise<number>
   findIncidentById(id: string): Promise<DbIncident | null>
   findIncidentByUbicacion(ubicacion: string, opts?: { estado?: string }): Promise<DbIncident | null>
   /** Dedup de posts: incidente cuyo fuente_detalles.related_post_ids contiene postId */

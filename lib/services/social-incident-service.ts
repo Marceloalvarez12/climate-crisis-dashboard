@@ -164,9 +164,12 @@ export async function ingestSocialPost(post: SocialPost, { dryRun = false }: Ing
     return { ...base, status: "corroborated", analyzer, analysis, incidentId: current.id, location: location.nombre }
   }
 
-  const active = await db.listIncidents({ estado: "activo" })
-  if (active.filter(i => !isNonReportIncident(i)).length >= CONFIG.INCIDENTS.MAX_ACTIVE) {
-    return { ...base, status: "skipped", analyzer, analysis, location: location.nombre, reason: `Límite de ${CONFIG.INCIDENTS.MAX_ACTIVE} incidentes activos alcanzado` }
+  const [activeCount, maxActive] = await Promise.all([
+    db.countIncidents({ estado: "activo", onlyReports: true }),
+    getConfigNumber("max_active_incidents", CONFIG.INCIDENTS.MAX_ACTIVE),
+  ])
+  if (activeCount >= maxActive) {
+    return { ...base, status: "skipped", analyzer, analysis, location: location.nombre, reason: `Límite de ${maxActive} incidentes activos alcanzado` }
   }
 
   // A pending social report has no blockchain key until an entity is confirmed.

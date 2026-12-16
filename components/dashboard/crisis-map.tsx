@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react"
 import dynamic from "next/dynamic"
-import { MapPin, Layers, Eye } from "lucide-react"
+import { MapPin, Layers, Eye, Search, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { mutate } from "swr"
 import { dispatchResourceWithLifecycle, restoreResourceTimersOnMount } from "@/hooks/use-resource-lifecycle"
@@ -32,13 +32,14 @@ const MapInner = dynamic(
 )
 
 const SOURCE_TYPES: IncidentSource[] = ["social", "sensor", "camera", "citizen"]
+const LIST_PAGE_SIZE = 25
 const INCIDENT_TYPES: Array<{ value: IncidentType; label: string }> = [
-  { value: "flood", label: "Flood" },
-  { value: "fire", label: "Fire" },
-  { value: "storm", label: "Storm" },
-  { value: "looting", label: "Looting" },
-  { value: "violence", label: "Violence" },
-  { value: "accident", label: "Accident" },
+  { value: "flood", label: "Inundación" },
+  { value: "fire", label: "Incendio" },
+  { value: "storm", label: "Tormenta" },
+  { value: "looting", label: "Saqueo" },
+  { value: "violence", label: "Violencia" },
+  { value: "accident", label: "Accidente" },
   { value: "general", label: "General" },
 ]
 
@@ -63,6 +64,8 @@ export function CrisisMap() {
   const [showBlockchainModal, setShowBlockchainModal] = useState(false)
   const [viewMode,           setViewMode]           = useState<"activo" | "atendido">("activo")
   const [historyType,        setHistoryType]        = useState<IncidentType | "all">("all")
+  const [searchQuery,        setSearchQuery]        = useState("")
+  const [visibleListCount,   setVisibleListCount]   = useState(LIST_PAGE_SIZE)
   const [activeLayers,       setActiveLayers]       = useState<IncidentSource[]>(["social", "sensor", "camera", "citizen"])
   const [tileStyle, setTileStyle] = useState<("satellite" | "street" | "topo")>("street")
   const [deployingResources, setDeployingResources] = useState(false)
@@ -131,11 +134,18 @@ export function CrisisMap() {
     )
   }
 
-  const filteredIncidents = useMemo(
-    () => incidents.filter((i) =>
-      activeLayers.includes(i.source) && (historyType === "all" || i.type === historyType)
-    ),
-    [incidents, activeLayers, historyType]
+  const filteredIncidents = useMemo(() => {
+    const q = searchQuery.trim().toLocaleLowerCase("es-AR")
+    return incidents.filter((i) =>
+      activeLayers.includes(i.source) &&
+      (historyType === "all" || i.type === historyType) &&
+      (!q || i.location.toLocaleLowerCase("es-AR").includes(q))
+    )
+  }, [incidents, activeLayers, historyType, searchQuery])
+
+  const paginatedListIncidents = useMemo(
+    () => filteredIncidents.slice(0, visibleListCount),
+    [filteredIncidents, visibleListCount],
   )
 
   const sourceCounts = useMemo(() => {
@@ -324,7 +334,7 @@ export function CrisisMap() {
         <div className="flex flex-col border-b border-border bg-card rounded-t-lg">
           <div className="flex border-b border-border/60">
             <button
-              onClick={() => setViewMode("activo")}
+              onClick={() => { setViewMode("activo"); setVisibleListCount(LIST_PAGE_SIZE) }}
               className={cn(
                 "flex-1 py-2 text-[10px] font-semibold transition-all border-b-2 text-center cursor-pointer",
                 viewMode === "activo"
@@ -335,7 +345,7 @@ export function CrisisMap() {
               Activos ({viewMode === "activo" ? filteredIncidents.length : 0})
             </button>
             <button
-              onClick={() => setViewMode("atendido")}
+              onClick={() => { setViewMode("atendido"); setVisibleListCount(LIST_PAGE_SIZE) }}
               className={cn(
                 "flex-1 py-2 text-[10px] font-semibold transition-all border-b-2 text-center cursor-pointer",
                 viewMode === "atendido"
@@ -350,24 +360,21 @@ export function CrisisMap() {
             <p className="text-[9px] font-medium text-muted-foreground">
               {viewMode === "activo" ? "Incidentes en seguimiento" : "Incidentes atendidos"}
             </p>
-            {viewMode === "atendido" && (
-              <label className="group flex items-center gap-1.5 rounded-md border border-accent/25 bg-accent/5 px-2 py-1 text-[9px] text-accent shadow-[0_0_14px_rgba(255,51,74,0.08)] transition-colors hover:border-accent/50 hover:bg-accent/10">
-                <Eye className="size-3 shrink-0 opacity-80" aria-hidden="true" />
-                <span className="sr-only">Filter history by incident type</span>
-                <span className="hidden text-[8px] font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:inline">Type</span>
-                <select
-                  value={historyType}
-                  onChange={(event) => setHistoryType(event.target.value as IncidentType | "all")}
-                  className="h-5 max-w-[108px] cursor-pointer appearance-none bg-transparent pr-4 text-[9px] font-semibold text-foreground outline-none [color-scheme:dark] [background-image:linear-gradient(45deg,transparent_50%,currentColor_50%),linear-gradient(135deg,currentColor_50%,transparent_50%)] [background-position:calc(100%-7px)_8px,calc(100%-3px)_8px] [background-size:4px_4px,4px_4px] [background-repeat:no-repeat] focus:text-accent [&>option]:bg-[#080b0d] [&>option]:text-foreground"
-                  aria-label="Filter history by incident type"
-                >
-                  <option value="all">All types</option>
-                  {INCIDENT_TYPES.map((type) => (
-                    <option key={type.value} value={type.value}>{type.label}</option>
-                  ))}
-                </select>
-              </label>
-            )}
+            <label className="group flex items-center gap-1.5 rounded-md border border-border bg-secondary/30 px-2 py-0.5 text-[9px] text-foreground transition-colors hover:border-primary/40">
+              <Eye className="size-3 shrink-0 opacity-80" aria-hidden="true" />
+              <span className="sr-only">Filtrar por tipo de incidente</span>
+              <select
+                value={historyType}
+                onChange={(event) => { setHistoryType(event.target.value as IncidentType | "all"); setVisibleListCount(LIST_PAGE_SIZE) }}
+                className="h-5 max-w-[108px] cursor-pointer appearance-none bg-transparent pr-4 text-[9px] font-semibold text-foreground outline-none [color-scheme:dark] [background-image:linear-gradient(45deg,transparent_50%,currentColor_50%),linear-gradient(135deg,currentColor_50%,transparent_50%)] [background-position:calc(100%-7px)_8px,calc(100%-3px)_8px] [background-size:4px_4px,4px_4px] [background-repeat:no-repeat] [&>option]:bg-[#080b0d] [&>option]:text-foreground"
+                aria-label="Filtrar por tipo de incidente"
+              >
+                <option value="all">Todos</option>
+                {INCIDENT_TYPES.map((type) => (
+                  <option key={type.value} value={type.value}>{type.label}</option>
+                ))}
+              </select>
+            </label>
             {viewMode === "activo" ? (
               <Badge variant="outline" className="text-[8px] h-4 border-primary/50 text-primary animate-pulse px-1.5">LIVE</Badge>
             ) : (
@@ -377,12 +384,24 @@ export function CrisisMap() {
               </Badge>
             )}
           </div>
+          <div className="border-t border-border/50 px-2.5 py-1.5">
+            <label className="flex h-7 items-center gap-1.5 rounded-md border border-border bg-secondary/20 px-2 text-muted-foreground">
+              <Search className="size-3 shrink-0" />
+              <input
+                value={searchQuery}
+                onChange={(e) => { setSearchQuery(e.target.value); setVisibleListCount(LIST_PAGE_SIZE) }}
+                placeholder="Buscar ubicación..."
+                className="min-w-0 flex-1 bg-transparent text-[11px] text-foreground outline-none placeholder:text-muted-foreground"
+              />
+            </label>
+          </div>
         </div>
-        <div className="overflow-y-auto max-h-48 p-2 space-y-1.5 custom-scrollbar md:max-h-[350px]">
+        <div className="overflow-y-auto max-h-48 p-2 space-y-1.5 custom-scrollbar md:max-h-[330px]">
           {filteredIncidents.length === 0 ? (
             <p className="text-[10px] text-muted-foreground text-center py-4">No hay incidentes para mostrar</p>
           ) : (
-            filteredIncidents.map((incident) => (
+            <>
+            {paginatedListIncidents.map((incident) => (
               <button
                 key={incident.id}
                 onClick={() => setSelectedIncident(incident)}
@@ -428,7 +447,18 @@ export function CrisisMap() {
                   </div>
                 </div>
               </button>
-            ))
+            ))}
+            {filteredIncidents.length > visibleListCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleListCount((prev) => prev + LIST_PAGE_SIZE)}
+                className="flex w-full items-center justify-center gap-1 rounded-md border border-border bg-secondary/30 py-1.5 text-[10px] font-medium text-foreground hover:bg-secondary/60"
+              >
+                <ChevronDown className="size-3" />
+                Mostrar más ({filteredIncidents.length - visibleListCount} restantes)
+              </button>
+            )}
+            </>
           )}
         </div>
       </div>

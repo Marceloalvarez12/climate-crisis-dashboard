@@ -113,8 +113,9 @@ test("citizen reports persist directly and expose only approximate public locati
     method: "POST", body: JSON.stringify(body),
   }))
   const input = { lat: -26.8241, lng: -65.2226, tipo: "fire", ubicacion: "Dirección privada", descripcion: "Detalle privado" }
-  assert.equal((await submit({ ...input, lat: 0 })).status, 400)
+  assert.equal((await submit({ ...input, lat: 95 })).status, 400)
   assert.equal((await submit({ ...input, fuente: "sensor" })).status, 400)
+  assert.equal((await submit({ ...input, lat: 40.4168, lng: -3.7038 })).status, 201)
   const response = await submit(input)
   assert.equal(response.status, 201)
   const result = await response.json()
@@ -133,4 +134,21 @@ test("citizen reports persist directly and expose only approximate public locati
     assert.notEqual(view.ubicacion, input.ubicacion)
     assert.doesNotMatch(JSON.stringify(view), /Detalle privado|stellar_audit|zk_proof/)
   }
+
+  // Paginación SQL, exclusión de simulados y ordenamiento en /api/public/incidentes
+  const nowIso = new Date().toISOString()
+  await db.insertIncident({ tipo: "flood", severidad: "critical", ubicacion: "Piura Norte", latitud: -5.19, longitud: -80.63, personas_afectadas: 800, fuente: "social", fuente_detalles: { validated: true }, estado: "activo", created_at: nowIso, updated_at: nowIso })
+  await db.insertIncident({ tipo: "flood", severidad: "low", ubicacion: "Simulado oculto", latitud: -5.2, longitud: -80.6, personas_afectadas: 9999, fuente: "social", fuente_detalles: { simulated: true }, estado: "activo", created_at: nowIso, updated_at: nowIso })
+
+  const totalReports = await db.countIncidents({ estado: "activo", onlyReports: true })
+  const page1 = await (await GET(new Request("http://localhost/api/public/incidentes?limit=2&offset=0&sort=affected"))).json()
+  assert.equal(page1.incidents.length, 2)
+  assert.equal(page1.total, totalReports)
+  assert.equal(page1.hasMore, totalReports > 2)
+  assert.equal(page1.incidents[0].personas_afectadas, 800)
+  assert.equal(page1.incidents.some((i: { ubicacion: string }) => i.ubicacion === "Simulado oculto"), false)
+
+  const filteredSearch = await (await GET(new Request("http://localhost/api/public/incidentes?q=Piura"))).json()
+  assert.equal(filteredSearch.total, 1)
+  assert.equal(filteredSearch.incidents[0].ubicacion, "Piura Norte")
 })

@@ -1,27 +1,67 @@
+import { z } from "zod"
 import { apiSuccess, apiError } from "@/lib/services/api-response"
+import { CONFIG } from "@/lib/config"
 import { isNonReportIncident } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
+const WINDOW_HOURS: Record<string, number> = {
+  "24h": 24,
+  "7d": 24 * 7,
+  "30d": 24 * 30,
+}
+
+const PublicIncidentsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(CONFIG.INCIDENTS.MAX_PAGE_SIZE).default(CONFIG.INCIDENTS.PUBLIC_PAGE_SIZE),
+  offset: z.coerce.number().int().min(0).max(50_000).default(0),
+  window: z.enum(["24h", "7d", "30d", "all"]).default("all"),
+  sort: z.enum(["recent", "severity", "affected"]).default("recent"),
+  tipo: z.enum(["flood", "fire", "storm", "looting", "violence", "accident", "general"]).optional(),
+  severidad: z.enum(["critical", "high", "medium", "low"]).optional(),
+  fuente: z.enum(["citizen", "social", "sensor", "camera"]).optional(),
+  q: z.string().trim().max(120).optional(),
+})
+
 /**
  * GET /api/public/incidentes
  *
- * Endpoint público y de solo lectura para el mapa ciudadano (/mapa).
+ * Endpoint público paginado y de solo lectura para el mapa ciudadano (/mapa).
  * Devuelve únicamente los campos necesarios para dibujar marcadores:
- * NO expone fuente_detalles (datos de autores, razonamiento de IA,
+ * NO expone fuente_detalles crudos (datos de autores, razonamiento de IA,
  * corroboraciones ni claves on-chain internas).
- *
- * Es público por diseño: está listado en PUBLIC_PATHS del middleware y
- * sólo pasa por el rate limit global.
  */
-export async function GET() {
+export async function GET(request?: Request) {
+  const url = request ? new URL(request.url) : new URL("http://localhost/api/public/incidentes")
+  const rawParams = Object.fromEntries(url.searchParams.entries())
+  const parsed = PublicIncidentsQuerySchema.safeParse(rawParams)
+  if (!parsed.success) {
+    return apiError("Parámetros de consulta inválidos", 400)
+  }
+  const { limit, offset, window: timeWindow, sort, tipo, severidad, fuente, q } = parsed.data
+  const sinceIso = timeWindow !== "all"
+    ? new Date(Date.now() - WINDOW_HOURS[timeWindow] * 60 * 60 * 1000).toISOString()
+    : undefined
+
   try {
     const { getDb } = await import("@/lib/db")
     const db = await getDb()
 
-    const data = await db.listIncidents({ estado: "activo", limit: 1000 })
+    const filterOpts = {
+      estado: "activo",
+      onlyReports: true,
+      sinceIso,
+      tipo,
+      severidad,
+      fuente,
+      search: q || undefined,
+    }
 
-    const incidents = data.filter(i => !isNonReportIncident(i)).slice(0, 50).map((i) => {
+    const [data, total] = await Promise.all([
+      db.listIncidents({ ...filterOpts, sortBy: sort, limit, offset }),
+      db.countIncidents(filterOpts),
+    ])
+
+    const incidents = data.filter(i => !isNonReportIncident(i)).map((i) => {
       const analysis = i.fuente_detalles?.ai_analysis as Record<string, unknown> | undefined
       const rawSummary = i.fuente !== "citizen" && typeof analysis?.summary === "string" ? analysis.summary.trim() : ""
       return {
@@ -40,8 +80,18 @@ export async function GET() {
       }
     })
 
+    const hasMore = offset + incidents.length < total
+
     return apiSuccess(
-      { updatedAt: new Date().toISOString(), incidents },
+      {
+        updatedAt: new Date().toISOString(),
+        incidents,
+        total,
+        limit,
+        offset,
+        hasMore,
+        nextOffset: hasMore ? offset + incidents.length : null,
+      },
       200,
     )
   } catch (err) {

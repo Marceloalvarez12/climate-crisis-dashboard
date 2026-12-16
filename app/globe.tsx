@@ -212,13 +212,13 @@ export default function Globe() {
             <span className="flex items-center gap-2 text-xs font-semibold sm:text-sm" style={{ color }}>
               <span className="size-2 rounded-full bg-current shadow-[0_0_10px_currentColor]"/>{name}
             </span>
-            <span key={data?.events.length} className={styles.reveal + " mt-2 block text-3xl font-bold tabular-nums"}>{data?.events.length ?? "—"}</span>
+            <span key={data?.total ?? data?.events.length} className={styles.reveal + " mt-2 block text-3xl font-bold tabular-nums"}>{data ? (data.total ?? data.events.length) : "—"}</span>
             <span className="mt-1 block text-sm">{label}</span>
             <span className="text-xs text-slate-400">{error ? data ? "Sin actualizar" : "No disponible" : data ? period : "Consultando…"}</span>
           </button>
         })}
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-slate-400">Se agrupan puntos cercanos y se muestran hasta 50 reportes activos de Zntinel. Las líneas son ilustrativas. Los sensores y eventos externos son informativos y no generan despachos.</p>
+      <p className="mt-3 text-xs leading-relaxed text-slate-400">Se agrupan puntos cercanos y se muestran hasta 150 reportes priorizados de Zntinel en el globo. Las líneas son ilustrativas. Los sensores y eventos externos son informativos y no generan despachos.</p>
     </div>
   </>
 }

@@ -15,4 +15,4 @@ export type GlobeEvent = {
   impact?: string
   affectedPeople?: number
 }
-export type GlobeFeed = { events: GlobeEvent[]; updated: string }
+export type GlobeFeed = { events: GlobeEvent[]; total?: number; updated: string }

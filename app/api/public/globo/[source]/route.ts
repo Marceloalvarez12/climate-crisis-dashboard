@@ -1,5 +1,6 @@
 import { SaxesParser } from "saxes"
 import { z } from "zod"
+import { CONFIG } from "@/lib/config"
 import { getPool } from "@/lib/postgres"
 import { fetchEnsoLatamSnapshot } from "@/lib/enso-latam"
 import type { GlobeEvent, Source } from "@/lib/globe-data"
@@ -128,26 +129,32 @@ async function gdacs(): Promise<GlobeEvent[]> {
   return [...alerts.values()]
 }
 
-async function local(): Promise<GlobeEvent[]> {
+async function local(): Promise<{ events: GlobeEvent[]; total: number }> {
   const labels: Record<string, string> = { fire: "Incendio", flood: "Inundación", storm: "Tormenta",
     accident: "Accidente", violence: "Violencia", looting: "Saqueo", general: "Otro incidente" }
-  const { rows } = await getPool().query<{
-    latitud: number
-    longitud: number
-    tipo: string
-    ubicacion: string
-    personas_afectadas: number
-    fuente: string
-    fuente_detalles: Record<string, unknown> | null
-    created_at: Date
-  }>(`
-    SELECT latitud, longitud, tipo, ubicacion, personas_afectadas, fuente, fuente_detalles, created_at
-    FROM incidentes
+  const whereClause = `
     WHERE estado = 'activo'
       AND NOT (fuente_detalles @> '{"simulated":true}' OR fuente_detalles @> '{"simulation_engine":true}')
-      AND NOT (fuente = 'sensor' AND COALESCE(fuente_detalles->>'source_api', '') IN ('usgs', 'eonet'))
-    ORDER BY created_at DESC LIMIT 50`)
-  return rows.map(row => {
+      AND NOT (fuente = 'sensor' AND COALESCE(fuente_detalles->>'source_api', '') IN ('usgs', 'eonet'))`
+  const [{ rows }, countResult] = await Promise.all([
+    getPool().query<{
+      latitud: number
+      longitud: number
+      tipo: string
+      ubicacion: string
+      personas_afectadas: number
+      fuente: string
+      fuente_detalles: Record<string, unknown> | null
+      created_at: Date
+    }>(`
+      SELECT latitud, longitud, tipo, ubicacion, personas_afectadas, fuente, fuente_detalles, created_at
+      FROM incidentes
+      ${whereClause}
+      ORDER BY CASE severidad WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC, created_at DESC
+      LIMIT $1`, [CONFIG.INCIDENTS.GLOBE_LOCAL_LIMIT]),
+    getPool().query<{ total: number }>(`SELECT count(*)::int AS total FROM incidentes ${whereClause}`),
+  ])
+  const events = rows.map(row => {
     const isCitizen = row.fuente === "citizen"
     const pending = row.fuente === "social" && row.fuente_detalles?.validated !== true
     const place = isCitizen ? "Zona aproximada" : `${row.ubicacion}${pending ? " (en verificación)" : ""}`
@@ -162,6 +169,7 @@ async function local(): Promise<GlobeEvent[]> {
       impact: affected === 1 ? "1 persona afectada" : affected > 1 ? `${affected.toLocaleString("es-AR")} personas afectadas` : "Sin evacuados reportados",
     }
   })
+  return { events, total: countResult.rows[0]?.total ?? events.length }
 }
 
 function formatPopShort(count: number): string {
@@ -194,11 +202,13 @@ export async function GET(_: Request, { params }: { params: Promise<{ source: st
   const { source } = await params
   if (!Object.hasOwn(loaders, source)) return new Response(null, { status: 404 })
   try {
-    const items = await loaders[source as Source]()
+    const loaded = await loaders[source as Source]()
+    const items = Array.isArray(loaded) ? loaded : loaded.events
+    const total = Array.isArray(loaded) ? undefined : loaded.total
     const events = items.filter(e => Number.isFinite(e.lat) && Number.isFinite(e.lng) &&
       Math.abs(e.lat) <= 90 && Math.abs(e.lng) <= 180 && Number.isFinite(Date.parse(e.date)))
       .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
-    return Response.json({ events, updated: new Date().toISOString() }, {
+    return Response.json({ events, total: total ?? events.length, updated: new Date().toISOString() }, {
       headers: { "Cache-Control": source === "local" ? "public, max-age=30" : "public, max-age=120, s-maxage=300" },
     })
   } catch {

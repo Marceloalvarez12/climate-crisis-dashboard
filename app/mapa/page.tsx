@@ -5,13 +5,29 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import Image from "next/image"
 import useSWR from "swr"
-import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X, Waves, Globe2, Compass, Users } from "lucide-react"
+import useSWRInfinite from "swr/infinite"
+import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X, Waves, Globe2, Compass, Users, ChevronDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { Incident } from "@/lib/types"
+import type { IncidentSortBy } from "@/lib/db"
 import type { EnsoLevel, EnsoSensorKind, EnsoSnapshot } from "@/lib/enso-latam"
 import type { MapViewportTarget } from "@/components/reportar/location-picker-map"
 
 import { useLocation } from "@/components/reportar/use-location"
+
+const PAGE_SIZE = 100
+
+type TimeWindow = "all" | "24h" | "7d" | "30d"
+
+interface PublicIncidentsResponse {
+  updatedAt: string
+  incidents: PublicIncident[]
+  total?: number
+  limit?: number
+  offset?: number
+  hasMore?: boolean
+  nextOffset?: number | null
+}
 
 const MapInner = dynamic(
   () => import("@/components/reportar/location-picker-map").then((m) => m.LocationPickerMap),
@@ -90,6 +106,8 @@ export default function PublicMapPage() {
   const [query, setQuery] = useState("")
   const [typeFilter, setTypeFilter] = useState<Incident["type"] | "all">("all")
   const [sourceFilter, setSourceFilter] = useState<Incident["source"] | "all">("all")
+  const [timeWindow, setTimeWindow] = useState<TimeWindow>("all")
+  const [sortBy, setSortBy] = useState<IncidentSortBy>("recent")
 
   const focusLatam = () => setViewportTarget({ key: Date.now(), lat: -12, lng: -76, zoom: 3 })
   const focusWorld = () => setViewportTarget({ key: Date.now(), lat: 10, lng: -35, zoom: 2 })
@@ -104,11 +122,50 @@ export default function PublicMapPage() {
     }
   }, [])
 
-  const { data, error } = useSWR<{ updatedAt: string; incidents: PublicIncident[] }>(
-    "/api/public/incidentes",
-    publicFetcher,
-    { refreshInterval: 5000, revalidateOnFocus: true },
-  )
+  const getKey = (pageIndex: number, previousPageData: PublicIncidentsResponse | null) => {
+    if (previousPageData && !previousPageData.hasMore) return null
+    const params = new URLSearchParams({
+      limit: String(PAGE_SIZE),
+      offset: String(pageIndex * PAGE_SIZE),
+      window: timeWindow,
+      sort: sortBy,
+    })
+    if (typeFilter !== "all") params.set("tipo", typeFilter)
+    if (sourceFilter !== "all") params.set("fuente", sourceFilter)
+    return `/api/public/incidentes?${params.toString()}`
+  }
+
+  const {
+    data: pages,
+    error,
+    size,
+    setSize,
+    isValidating,
+  } = useSWRInfinite<PublicIncidentsResponse>(getKey, publicFetcher, {
+    refreshInterval: 10000,
+    revalidateFirstPage: true,
+    revalidateOnFocus: true,
+  })
+
+  const rawIncidents = useMemo(() => {
+    if (!pages) return []
+    const seen = new Set<string>()
+    const merged: PublicIncident[] = []
+    for (const page of pages) {
+      for (const item of page.incidents ?? []) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id)
+          merged.push(item)
+        }
+      }
+    }
+    return merged
+  }, [pages])
+
+  const totalMatching = pages?.[0]?.total ?? rawIncidents.length
+  const lastPage = pages?.[pages.length - 1]
+  const hasMore = Boolean(lastPage?.hasMore)
+  const loadingMore = isValidating && Boolean(pages && size > pages.length)
 
   const { data: ensoData, error: ensoError, isLoading: ensoLoading } = useSWR<EnsoSnapshot>(
     showEnso ? "/api/public/enso" : null,
@@ -118,7 +175,7 @@ export default function PublicMapPage() {
 
   const incidents: Incident[] = useMemo(
     () =>
-      (data?.incidents ?? []).map((i) => ({
+      rawIncidents.map((i) => ({
         id:             i.id,
         type:           i.tipo,
         severity:       i.severidad,
@@ -130,17 +187,15 @@ export default function PublicMapPage() {
         sourceDetails:  i.resumen ? { ai_analysis: { summary: i.resumen } } : {},
         estado:         "activo",
       })),
-    [data],
+    [rawIncidents],
   )
 
   const ensoSensors = useMemo(() => (showEnso ? ensoData?.sensors ?? [] : []), [showEnso, ensoData])
 
-  const pendingCount = data?.incidents.filter((i) => i.pendiente_validacion).length ?? 0
+  const pendingCount = rawIncidents.filter((i) => i.pendiente_validacion).length
   const visibleIncidents = useMemo(() => incidents.filter((incident) =>
-    (typeFilter === "all" || incident.type === typeFilter) &&
-    (sourceFilter === "all" || incident.source === sourceFilter) &&
     incident.location.toLocaleLowerCase("es-AR").includes(query.trim().toLocaleLowerCase("es-AR"))
-  ), [incidents, typeFilter, sourceFilter, query])
+  ), [incidents, query])
   const totalAffected = useMemo(
     () => visibleIncidents.reduce((sum, item) => sum + (item.affectedPeople || 0), 0),
     [visibleIncidents],
@@ -191,7 +246,7 @@ export default function PublicMapPage() {
           <Button variant="outline" className="h-11 shrink-0 px-2.5 sm:px-3.5" aria-expanded={filters} onClick={() => setFilters(!filters)}>
             <Search className="size-4" />
             <span className="hidden min-[360px]:inline">Filtros</span>
-            {query || typeFilter !== "all" || sourceFilter !== "all" ? " •" : ""}
+            {query || typeFilter !== "all" || sourceFilter !== "all" || timeWindow !== "all" || sortBy !== "recent" ? " •" : ""}
           </Button>
         </div>
       </header>
@@ -233,12 +288,25 @@ export default function PublicMapPage() {
           <span className="sr-only">Buscar zona</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filtrar por ubicación..." className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-zinc-500" />
         </label>
-        <select aria-label="Filtrar por tipo" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as Incident["type"] | "all")}
+        <select aria-label="Filtrar por período" value={timeWindow} onChange={(e) => { setTimeWindow(e.target.value as TimeWindow); void setSize(1) }}
+          className="h-9 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200 outline-none focus:border-cyan-400 sm:flex-none">
+          <option value="all">Todo el período</option>
+          <option value="24h">Últimas 24 h</option>
+          <option value="7d">Últimos 7 días</option>
+          <option value="30d">Últimos 30 días</option>
+        </select>
+        <select aria-label="Ordenar incidentes" value={sortBy} onChange={(e) => { setSortBy(e.target.value as IncidentSortBy); void setSize(1) }}
+          className="h-9 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200 outline-none focus:border-cyan-400 sm:flex-none">
+          <option value="recent">Más recientes</option>
+          <option value="severity">Mayor gravedad</option>
+          <option value="affected">Más afectados</option>
+        </select>
+        <select aria-label="Filtrar por tipo" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value as Incident["type"] | "all"); void setSize(1) }}
           className="h-9 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200 outline-none focus:border-cyan-400 sm:flex-none">
           <option value="all">Todos los tipos</option>
           {Object.entries(TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-        <select aria-label="Filtrar por origen" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as Incident["source"] | "all")}
+        <select aria-label="Filtrar por origen" value={sourceFilter} onChange={(e) => { setSourceFilter(e.target.value as Incident["source"] | "all"); void setSize(1) }}
           className="h-9 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200 outline-none focus:border-cyan-400 sm:flex-none">
           <option value="all">Todos los orígenes</option>
           <option value="citizen">Ciudadanos</option>
@@ -246,7 +314,7 @@ export default function PublicMapPage() {
           <option value="sensor">Fuentes oficiales</option>
           <option value="camera">Cámaras</option>
         </select>
-        <button className="h-10 px-2 text-sm text-sky-300" onClick={() => { setQuery(""); setTypeFilter("all"); setSourceFilter("all") }}>Limpiar</button>
+        <button className="h-10 px-2 text-sm text-sky-300" onClick={() => { setQuery(""); setTypeFilter("all"); setSourceFilter("all"); setTimeWindow("all"); setSortBy("recent"); void setSize(1) }}>Limpiar</button>
       </div>}
 
       {/* Aviso de verificación */}
@@ -396,9 +464,11 @@ export default function PublicMapPage() {
             </div>
           </div>
         )}
-        {!point && data && !error && incidents.length > 0 && visibleIncidents.length === 0 && (
+        {!point && pages && !error && visibleIncidents.length === 0 && (
           <div className="pointer-events-none absolute left-16 right-3 top-3 z-[1000] mx-auto max-w-xs rounded-lg border border-zinc-700 bg-zinc-950/95 p-3 text-center text-xs text-zinc-300">
-            {incidents.length === 0 ? "Todavía no hay incidentes activos." : "No hay incidentes con estos filtros."}
+            {totalMatching === 0 && typeFilter === "all" && sourceFilter === "all" && timeWindow === "all" && !query.trim()
+              ? "Todavía no hay incidentes activos."
+              : "No hay incidentes con estos filtros."}
           </div>
         )}
 
@@ -423,22 +493,33 @@ export default function PublicMapPage() {
           )}
         </div>
 
-        {/* Conteo por tipo */}
-        <div className="pointer-events-none absolute bottom-6 right-3 z-[1000] flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-zinc-700/60 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-300 backdrop-blur-sm">
-          <span className="inline-flex items-center">
+        {/* Conteo por tipo y paginación */}
+        <div className="absolute bottom-6 right-3 z-[1000] flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-zinc-700/60 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-300 backdrop-blur-sm">
+          <span className="pointer-events-none inline-flex items-center">
             <span className="mr-2 inline-block h-2 w-2 rounded-full bg-emerald-400" />
-            {data ? `${visibleIncidents.length} de ${incidents.length}` : "—"} incidentes activos
+            {pages ? `${visibleIncidents.length} de ${totalMatching}` : "—"} incidentes activos
           </span>
           {totalAffected > 0 && (
-            <span className="inline-flex items-center gap-1 border-l border-zinc-700 pl-2 font-semibold text-rose-300">
+            <span className="pointer-events-none inline-flex items-center gap-1 border-l border-zinc-700 pl-2 font-semibold text-rose-300">
               <Users className="size-3" />
               {totalAffected.toLocaleString("es-AR")} afectados
             </span>
           )}
           {showEnso && ensoData && (
-            <span className="border-l border-zinc-700 pl-2 text-amber-300">
+            <span className="pointer-events-none border-l border-zinc-700 pl-2 text-amber-300">
               {ensoData.sensors.length} sensores LatAm
             </span>
+          )}
+          {hasMore && (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void setSize(size + 1)}
+              className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+            >
+              {loadingMore ? <Loader2 className="size-3 animate-spin" /> : <ChevronDown className="size-3" />}
+              Cargar más ({Math.min(PAGE_SIZE, Math.max(0, totalMatching - rawIncidents.length))})
+            </button>
           )}
         </div>
       </div>
