@@ -5,9 +5,11 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import Image from "next/image"
 import useSWR from "swr"
-import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X } from "lucide-react"
+import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X, Waves, Globe2, Compass } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { Incident } from "@/lib/types"
+import type { EnsoLevel, EnsoSensorKind, EnsoSnapshot } from "@/lib/enso-latam"
+import type { MapViewportTarget } from "@/components/reportar/location-picker-map"
 
 import { useLocation } from "@/components/reportar/use-location"
 
@@ -36,6 +38,20 @@ const SEVERITY_LEGENDS = [
   { label: "Bajo",    color: "#00875d" },
 ]
 
+const ENSO_KIND_LABELS: Record<EnsoSensorKind, string> = {
+  index: "Índice ENSO · NOAA CPC",
+  buoy: "Boya oceanográfica física",
+  marine: "Estación costera · SST",
+  basin: "Estación cuenca y lluvia",
+}
+
+const ENSO_LEVEL_LABELS: Record<EnsoLevel, { label: string; badge: string }> = {
+  extreme: { label: "Anomalía extrema", badge: "border-rose-500/40 bg-rose-500/15 text-rose-300" },
+  high: { label: "Nivel elevado", badge: "border-amber-500/40 bg-amber-500/15 text-amber-300" },
+  moderate: { label: "Moderado", badge: "border-yellow-500/40 bg-yellow-500/15 text-yellow-200" },
+  normal: { label: "Normal", badge: "border-sky-500/40 bg-sky-500/15 text-sky-300" },
+}
+
 const TYPE_LABELS: Record<Incident["type"], string> = {
   flood: "Inundación", fire: "Incendio", storm: "Tormenta", accident: "Accidente",
   looting: "Saqueo", violence: "Violencia", general: "Otra emergencia",
@@ -52,24 +68,46 @@ const SOURCE_LABELS: Record<Incident["source"], string> = {
 const publicFetcher = (url: string) =>
   fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
 
+function formatMetric(value: number, suffix: string, digits = 1, signed = false) {
+  const prefix = signed && value >= 0 ? "+" : ""
+  return `${prefix}${value.toFixed(digits).replace(".", ",")} ${suffix}`
+}
+
 export default function PublicMapPage() {
   const { point, choose, busy, locate, message, outside } = useLocation()
   const [filters, setFilters] = useState(false)
+  const [showEnso, setShowEnso] = useState(false)
   const [reportId, setReportId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedSensorId, setSelectedSensorId] = useState<string | null>(null)
+  const [viewportTarget, setViewportTarget] = useState<MapViewportTarget | null>(null)
   const [query, setQuery] = useState("")
   const [typeFilter, setTypeFilter] = useState<Incident["type"] | "all">("all")
   const [sourceFilter, setSourceFilter] = useState<Incident["source"] | "all">("all")
 
+  const focusLatam = () => setViewportTarget({ key: Date.now(), lat: -12, lng: -76, zoom: 3 })
+  const focusTucuman = () => setViewportTarget({ key: Date.now(), lat: -26.8241, lng: -65.2226, zoom: 13 })
+
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("reporte")
+    const params = new URLSearchParams(window.location.search)
+    const id = params.get("reporte")
     if (id && /^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(id)) setReportId(id)
+    if (params.get("capa") === "enso") {
+      setShowEnso(true)
+      setViewportTarget({ key: Date.now(), lat: -12, lng: -76, zoom: 3 })
+    }
   }, [])
 
   const { data, error } = useSWR<{ updatedAt: string; incidents: PublicIncident[] }>(
     "/api/public/incidentes",
     publicFetcher,
     { refreshInterval: 5000, revalidateOnFocus: true },
+  )
+
+  const { data: ensoData, error: ensoError, isLoading: ensoLoading } = useSWR<EnsoSnapshot>(
+    showEnso ? "/api/public/enso" : null,
+    publicFetcher,
+    { refreshInterval: 300000, revalidateOnFocus: false },
   )
 
   const incidents: Incident[] = useMemo(
@@ -89,31 +127,95 @@ export default function PublicMapPage() {
     [data],
   )
 
+  const ensoSensors = useMemo(() => (showEnso ? ensoData?.sensors ?? [] : []), [showEnso, ensoData])
+
   const pendingCount = data?.incidents.filter((i) => i.pendiente_validacion).length ?? 0
   const visibleIncidents = useMemo(() => incidents.filter((incident) =>
     (typeFilter === "all" || incident.type === typeFilter) &&
     (sourceFilter === "all" || incident.source === sourceFilter) &&
     incident.location.toLocaleLowerCase("es-AR").includes(query.trim().toLocaleLowerCase("es-AR"))
   ), [incidents, typeFilter, sourceFilter, query])
-  const selected = point || busy ? undefined : visibleIncidents.find((i) => i.id === selectedId) ??
+  const selectedSensor = point || busy || !showEnso ? undefined : ensoSensors.find((s) => s.id === selectedSensorId)
+  const selected = point || busy || selectedSensor ? undefined : visibleIncidents.find((i) => i.id === selectedId) ??
     visibleIncidents.find((i) => i.id === reportId && i.source === "citizen")
   const isMyReport = !!selected && selected.id === reportId && selected.source === "citizen"
+
+  const toggleEnsoLayer = () => {
+    if (!showEnso) {
+      setShowEnso(true)
+      setSelectedId(null)
+      setReportId(null)
+      choose(null)
+      focusLatam()
+    } else {
+      setShowEnso(false)
+      setSelectedSensorId(null)
+      focusTucuman()
+    }
+  }
 
   return (
     <div className="flex h-[100dvh] min-h-[360px] flex-col bg-[#0a0c10] text-foreground">
       {/* Header público */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-[#0d1014] px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-800 bg-[#0d1014] px-3 py-3 sm:gap-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <Link href="/" aria-label="Inicio de Zntinel" className="shrink-0"><Image src="/zntinel-logo-trimmed.png" alt="Zntinel" width={382} height={141} className="h-7 w-auto object-contain sm:h-11" priority /></Link>
           <div className="min-w-0">
-            <h1 className="text-sm font-semibold text-white sm:text-base">Mapa ciudadano</h1>
-              <p className="hidden text-xs text-sky-300 sm:block">San Miguel de Tucumán y alrededores</p>
+            <h1 className="truncate text-sm font-semibold text-white sm:text-base">Mapa ciudadano</h1>
+            <p className="hidden text-xs text-sky-300 sm:block">Tucumán · Red regional El Niño</p>
           </div>
         </div>
-        <Button variant="outline" className="h-11 shrink-0" aria-expanded={filters} onClick={() => setFilters(!filters)}>
-          <Search className="size-4" />Filtros{query || typeFilter !== "all" || sourceFilter !== "all" ? " •" : ""}
-        </Button>
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <Button
+            variant="outline"
+            className={showEnso
+              ? "h-11 shrink-0 border-amber-400/60 bg-amber-400/15 px-2.5 text-amber-200 hover:bg-amber-400/20 sm:px-3.5"
+              : "h-11 shrink-0 px-2.5 sm:px-3.5"}
+            aria-pressed={showEnso}
+            onClick={toggleEnsoLayer}
+          >
+            <Waves className="size-4 text-amber-400" />
+            <span className="hidden min-[380px]:inline">El Niño</span>
+            <span className="hidden md:inline">· LatAm</span>
+          </Button>
+          <Button variant="outline" className="h-11 shrink-0 px-2.5 sm:px-3.5" aria-expanded={filters} onClick={() => setFilters(!filters)}>
+            <Search className="size-4" />
+            <span className="hidden min-[360px]:inline">Filtros</span>
+            {query || typeFilter !== "all" || sourceFilter !== "all" ? " •" : ""}
+          </Button>
+        </div>
       </header>
+
+      {showEnso && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-[#12161f] px-3 py-2 text-xs sm:px-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-300">
+              <Globe2 className="size-3.5 shrink-0" />
+              El Niño · LatAm
+            </span>
+            {ensoLoading && <span className="text-zinc-400">Consultando sensores NOAA y Copernicus…</span>}
+            {ensoError && <span className="text-red-300">Sensores regionales temporalmente no disponibles.</span>}
+            {ensoData && ensoData.indices.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ensoData.indices.filter((idx) => idx.id === "nino12" || idx.id === "nino34").map((idx) => (
+                  <span key={idx.id} className="rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 font-mono text-[11px] text-amber-200">
+                    {idx.name}: {formatMetric(idx.anomalyC, "°C", 1, true)}
+                  </span>
+                ))}
+                {ensoData.cpcWeek && <span className="hidden text-[11px] text-zinc-400 lg:inline">NOAA CPC ({ensoData.cpcWeek})</span>}
+              </div>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button type="button" onClick={focusLatam} className="inline-flex h-8 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-200 hover:border-amber-400/60 hover:text-white">
+              <Globe2 className="size-3.5 text-amber-400" />Latinoamérica
+            </button>
+            <button type="button" onClick={focusTucuman} className="inline-flex h-8 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-200 hover:border-sky-400/60 hover:text-white">
+              <Compass className="size-3.5 text-sky-400" />Tucumán
+            </button>
+          </div>
+        </div>
+      )}
 
       {filters && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-zinc-800 bg-[#0d1014] px-4 py-2.5 sm:px-6">
         <label className="flex h-9 min-w-0 basis-full items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-zinc-400 sm:max-w-xs sm:flex-1 sm:basis-auto">
@@ -147,14 +249,102 @@ export default function PublicMapPage() {
 
       {/* Mapa */}
       <div className="relative min-h-48 flex-1">
-        <MapInner incidents={visibleIncidents} point={point} selected={selected}
-          onSelect={id => { choose(null); setSelectedId(id); setFilters(false) }}
-          onChange={value => { setSelectedId(null); setReportId(null); setFilters(false); choose(value) }} />
+        <MapInner
+          incidents={visibleIncidents}
+          ensoSensors={ensoSensors}
+          point={point}
+          selected={selected}
+          selectedSensor={selectedSensor}
+          viewportTarget={viewportTarget}
+          onSelect={id => { choose(null); setSelectedSensorId(null); setSelectedId(id); setFilters(false) }}
+          onSelectSensor={id => { choose(null); setSelectedId(null); setReportId(null); setSelectedSensorId(id); setFilters(false) }}
+          onChange={value => { setSelectedId(null); setSelectedSensorId(null); setReportId(null); setFilters(false); choose(value) }}
+        />
 
         {/* Error de carga */}
         {error && (
           <div className="absolute left-16 right-3 top-3 z-[1000] rounded-md border border-red-500/30 bg-red-950/80 p-3 text-center text-xs text-red-300 backdrop-blur-sm">
             No pudimos actualizar los incidentes. Podés marcar un lugar igual.
+          </div>
+        )}
+
+        {selectedSensor && (
+          <div role="status" className="absolute left-14 right-3 top-3 z-[1000] mx-auto max-w-sm rounded-xl border border-amber-500/40 bg-zinc-950/95 p-4 shadow-xl shadow-black/50 backdrop-blur-sm sm:inset-x-auto sm:left-16">
+            <div className="flex items-start gap-3">
+              <span className="rounded-full bg-amber-400/15 p-2 text-amber-300"><Waves className="h-4 w-4" /></span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-amber-300">{ENSO_KIND_LABELS[selectedSensor.kind]}</p>
+                  <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${ENSO_LEVEL_LABELS[selectedSensor.level].badge}`}>
+                    {ENSO_LEVEL_LABELS[selectedSensor.level].label}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm font-semibold text-white">{selectedSensor.name}</p>
+                <p className="text-xs text-zinc-400">{selectedSensor.country} · {selectedSensor.region}</p>
+
+                <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-xs">
+                  {selectedSensor.metrics.sstC !== undefined && (
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5">
+                      <span className="block text-[10px] text-zinc-400">Temp. mar (SST)</span>
+                      <span className="font-mono font-semibold text-white">{formatMetric(selectedSensor.metrics.sstC, "°C")}</span>
+                    </div>
+                  )}
+                  {selectedSensor.metrics.sstAnomalyC !== undefined && (
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5">
+                      <span className="block text-[10px] text-zinc-400">Anomalía ENSO</span>
+                      <span className="font-mono font-semibold text-amber-300">{formatMetric(selectedSensor.metrics.sstAnomalyC, "°C", 1, true)}</span>
+                    </div>
+                  )}
+                  {selectedSensor.metrics.waveHeightM !== undefined && (
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5">
+                      <span className="block text-[10px] text-zinc-400">Oleaje</span>
+                      <span className="font-mono font-semibold text-white">{formatMetric(selectedSensor.metrics.waveHeightM, "m")}</span>
+                    </div>
+                  )}
+                  {selectedSensor.metrics.rain24hMm !== undefined && (
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5">
+                      <span className="block text-[10px] text-zinc-400">Lluvia 24h</span>
+                      <span className="font-mono font-semibold text-white">{formatMetric(selectedSensor.metrics.rain24hMm, "mm")}</span>
+                    </div>
+                  )}
+                  {selectedSensor.metrics.riverDischargeM3s !== undefined && (
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5">
+                      <span className="block text-[10px] text-zinc-400">Caudal GloFAS</span>
+                      <span className="font-mono font-semibold text-white">{formatMetric(selectedSensor.metrics.riverDischargeM3s, "m³/s", 1)}</span>
+                    </div>
+                  )}
+                  {selectedSensor.metrics.airTempC !== undefined && (
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5">
+                      <span className="block text-[10px] text-zinc-400">Temp. aire</span>
+                      <span className="font-mono font-semibold text-white">{formatMetric(selectedSensor.metrics.airTempC, "°C")}</span>
+                    </div>
+                  )}
+                  {selectedSensor.metrics.pressureHpa !== undefined && (
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5">
+                      <span className="block text-[10px] text-zinc-400">Presión</span>
+                      <span className="font-mono font-semibold text-white">{formatMetric(selectedSensor.metrics.pressureHpa, "hPa", 0)}</span>
+                    </div>
+                  )}
+                  {selectedSensor.metrics.windKmh !== undefined && (
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5">
+                      <span className="block text-[10px] text-zinc-400">Viento</span>
+                      <span className="font-mono font-semibold text-white">{formatMetric(selectedSensor.metrics.windKmh, "km/h", 0)}</span>
+                    </div>
+                  )}
+                </div>
+
+                <p className="mt-2.5 text-[11px] text-zinc-400">
+                  Fuente: <span className="text-zinc-200">{selectedSensor.source}</span> · {new Date(selectedSensor.observedAt).toLocaleString("es-AR")}
+                </p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-zinc-500">Informativo · No genera despachos</span>
+                  <a href={selectedSensor.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-amber-300 hover:underline">
+                    Fuente <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+              <button type="button" aria-label="Cerrar sensor" onClick={() => setSelectedSensorId(null)} className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"><X className="h-4 w-4" /></button>
+            </div>
           </div>
         )}
 
@@ -192,12 +382,25 @@ export default function PublicMapPage() {
               </div>
             ))}
           </div>
+          {showEnso && (
+            <div className="mt-2 border-t border-zinc-800 pt-2">
+              <div className="flex items-center gap-1.5">
+                <div className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-amber-400" />
+                <span className="text-[11px] text-amber-200">Sensores El Niño</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Conteo por tipo */}
         <div className="pointer-events-none absolute bottom-6 right-3 z-[1000] rounded-lg border border-zinc-700/60 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-300 backdrop-blur-sm">
           <span className="mr-2 inline-block h-2 w-2 rounded-full bg-emerald-400" />
           {data ? `${visibleIncidents.length} de ${incidents.length}` : "—"} incidentes activos
+          {showEnso && ensoData && (
+            <span className="ml-2 border-l border-zinc-700 pl-2 text-amber-300">
+              {ensoData.sensors.length} sensores LatAm
+            </span>
+          )}
         </div>
       </div>
 
@@ -212,7 +415,7 @@ export default function PublicMapPage() {
           <div className="flex gap-2">
             {point ? <Button variant="outline" className="h-12" onClick={() => choose(null)}>Borrar</Button> :
               <Button variant="outline" className="h-12 px-3" aria-label="Usar mi ubicación" disabled={busy}
-                onClick={() => { setReportId(null); setSelectedId(null); void locate() }}>
+                onClick={() => { setReportId(null); setSelectedId(null); setSelectedSensorId(null); void locate() }}>
                 {busy ? <Loader2 className="animate-spin" /> : <LocateFixed />}<span className="hidden min-[440px]:inline">Mi ubicación</span>
               </Button>}
             <Button className="h-12 flex-1 bg-red-600 text-base font-semibold text-white hover:bg-red-700 sm:px-7"

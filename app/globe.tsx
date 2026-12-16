@@ -38,16 +38,16 @@ export default function Globe() {
   const drag = useRef<number | null>(null)
   const [paused, setPaused] = useState(false)
   const [reset, setReset] = useState(0)
-  const nasa = useFeed("nasa"), usgs = useFeed("usgs"), gdacs = useFeed("gdacs"), local = useFeed("local")
-  const results = { nasa, usgs, gdacs, local }
+  const nasa = useFeed("nasa"), usgs = useFeed("usgs"), gdacs = useFeed("gdacs"), enso = useFeed("enso"), local = useFeed("local")
+  const results = { nasa, usgs, gdacs, enso, local }
   const [index, setIndex] = useState(0)
   const [hover, setHover] = useState(false)
   const events = useMemo(() => {
-    const data = { nasa: nasa.data, usgs: usgs.data, gdacs: gdacs.data, local: local.data }
+    const data = { nasa: nasa.data, usgs: usgs.data, gdacs: gdacs.data, enso: enso.data, local: local.data }
     return sources.flatMap(source => (data[source]?.events || []).map((event, order) =>
       ({ ...event, source, order, position: vector(event.lat, event.lng) })
     )).sort((a, b) => a.order - b.order)
-  }, [nasa.data, usgs.data, gdacs.data, local.data])
+  }, [nasa.data, usgs.data, gdacs.data, enso.data, local.data])
   const current = events[index % events.length]
   const focus = (i: number) => {
     if (!events.length) return
@@ -179,7 +179,7 @@ export default function Globe() {
       onFocus={() => setHover(true)} onBlur={() => setHover(false)}>
       <div className="flex items-center gap-1">
         <a key={current.url + current.date} className={styles.reveal + " min-w-0 flex-1 hover:underline"} href={current.url}
-          target={current.source === "local" ? undefined : "_blank"} rel="noopener noreferrer">
+          target={current.url.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer">
           <span className="flex items-center gap-1 text-xs font-semibold" style={{ color: feeds[current.source].color }}>
             {feeds[current.source].name} <ArrowUpRight size={14}/>
             <time className="ml-auto font-normal text-slate-300" dateTime={current.date}>
@@ -207,13 +207,13 @@ export default function Globe() {
         <h2 className="text-lg font-semibold">Monitoreo activo por fuente</h2>
         <a href="#seguimiento" className="text-sm text-slate-300 hover:text-white">Consultar mi alerta ↗</a>
       </div>
-      <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-white/10 bg-[#0e141b] md:grid-cols-4">
+      <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-white/10 bg-[#0e141b] sm:grid-cols-3 lg:grid-cols-5">
         {sources.map(source => {
           const { name, label, color, period } = feeds[source]
           const { data, error } = results[source]
           const first = events.findIndex(e => e.source === source)
           return <button key={source} disabled={first < 0} onClick={() => focus(first)}
-            className="border border-white/5 p-3 text-left enabled:hover:bg-white/5 sm:p-5"
+            className="border border-white/5 p-3 text-left enabled:hover:bg-white/5 last:col-span-2 sm:p-5 sm:last:col-span-1"
             title={data ? "Consultado " + new Date(data.updated).toLocaleString("es-AR") : undefined}>
             <span className="flex items-center gap-2 text-xs font-semibold sm:text-sm" style={{ color }}>
               <span className="size-2 rounded-full bg-current shadow-[0_0_10px_currentColor]"/>{name}
@@ -224,7 +224,7 @@ export default function Globe() {
           </button>
         })}
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-slate-400">El rombo señala Tucumán. Se agrupan puntos cercanos y se muestran hasta 50 reportes locales. Las líneas son ilustrativas. Los eventos internacionales no generan despachos.</p>
+      <p className="mt-3 text-xs leading-relaxed text-slate-400">El rombo señala Tucumán. Se agrupan puntos cercanos y se muestran hasta 50 reportes locales. Las líneas son ilustrativas. Los sensores y eventos internacionales son informativos y no generan despachos.</p>
     </div>
   </>
 }

@@ -1,6 +1,7 @@
 import { SaxesParser } from "saxes"
 import { z } from "zod"
 import { getPool } from "@/lib/postgres"
+import { fetchEnsoLatamSnapshot } from "@/lib/enso-latam"
 import type { GlobeEvent, Source } from "@/lib/globe-data"
 
 async function download(url: string) {
@@ -116,7 +117,18 @@ async function local(): Promise<GlobeEvent[]> {
   })
 }
 
-const loaders = { usgs, nasa, gdacs, local }
+async function enso(): Promise<GlobeEvent[]> {
+  const snapshot = await fetchEnsoLatamSnapshot()
+  return snapshot.sensors.map(sensor => ({
+    lat: sensor.lat,
+    lng: sensor.lng,
+    title: `${sensor.name} · ${sensor.summary}`,
+    date: sensor.observedAt,
+    url: "/mapa?capa=enso",
+  }))
+}
+
+const loaders = { usgs, nasa, gdacs, enso, local }
 export async function GET(_: Request, { params }: { params: Promise<{ source: string }> }) {
   const { source } = await params
   if (!Object.hasOwn(loaders, source)) return new Response(null, { status: 404 })
