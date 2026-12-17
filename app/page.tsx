@@ -70,8 +70,8 @@ const secondary = "inline-flex min-h-12 items-center justify-center gap-2 rounde
 export default function Home() {
   return <div className="bg-[#080b0d] text-zinc-50 [color-scheme:dark]">
     <header className="sticky top-0 z-30 border-b border-[#2c343c]/80 bg-[#0b0e11]/90 backdrop-blur-lg">
-      <nav className={wrap + " flex h-[93px] items-center gap-4 text-sm min-[640px]:h-[94px] min-[1121px]:h-[104px]"}>
-        <a href="#" aria-label="Inicio" className="mr-auto min-w-0"><Image src="/zntinel-logo-trimmed.png" alt="Zntinel" width={382} height={141} priority className="w-48 min-[640px]:w-[210px] min-[1121px]:w-60" /></a>
+      <nav className={wrap + " flex h-[76px] items-center gap-4 text-sm sm:h-[88px]"}>
+        <a href="#" aria-label="Inicio" className="mr-auto min-w-0"><Image src="/zntinel-logo-trimmed.png" alt="Zntinel" width={382} height={141} priority className="w-36 sm:w-[180px]" /></a>
         <div className="mr-2 hidden gap-[18px] font-medium text-slate-300 lg:flex min-[1121px]:mr-4 min-[1121px]:gap-7">
           <a className="hover:text-rose-400" href="#mision">Por qué Zntinel</a>
           <a className="hover:text-rose-400" href="#como-funciona">Cómo funciona</a>
@@ -107,7 +107,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="mision" className="scroll-mt-28 border-t border-[#2c343c] bg-[#0a0e12] py-20">
+      <section id="mision" className="scroll-mt-20 sm:scroll-mt-24 border-t border-[#2c343c] bg-[#0a0e12] py-20">
         <div className={wrap}>
           <div className="max-w-3xl">
             <p className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-[#ff5064]">Por qué se creó Zntinel</p>
@@ -132,7 +132,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="como-funciona" className="scroll-mt-28 border-y border-[#2c343c] bg-[#0d1014] py-20">
+      <section id="como-funciona" className="scroll-mt-20 sm:scroll-mt-24 border-y border-[#2c343c] bg-[#0d1014] py-20">
         <div className={wrap}>
           <div className="max-w-2xl">
             <h2 className="text-4xl font-semibold tracking-tight sm:text-5xl">Cómo funciona</h2>
@@ -149,7 +149,7 @@ export default function Home() {
           </div>
         </div>
       </section>
-      <section id="seguimiento" className="scroll-mt-28 border-b border-[#252b30] bg-[#121921] py-14 text-white">
+      <section id="seguimiento" className="scroll-mt-20 sm:scroll-mt-24 border-b border-[#252b30] bg-[#121921] py-14 text-white">
         <div className={wrap + " grid items-center gap-6 lg:grid-cols-2"}>
           <div>
             <h2 className="text-3xl font-semibold tracking-tight">¿Ya enviaste una alerta?</h2>
@@ -161,7 +161,7 @@ export default function Home() {
           </form>
         </div>
       </section>
-      <section id="preguntas" className={wrap + " grid scroll-mt-28 gap-10 py-20 lg:grid-cols-[2fr_3fr]"}>
+      <section id="preguntas" className={wrap + " grid scroll-mt-20 sm:scroll-mt-24 gap-10 py-20 lg:grid-cols-[2fr_3fr]"}>
         <div>
           <h2 className="text-4xl font-semibold tracking-tight">Preguntas frecuentes</h2>
           <p className="mt-3 text-sm leading-relaxed text-slate-400">
