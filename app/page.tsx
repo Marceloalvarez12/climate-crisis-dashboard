@@ -74,6 +74,7 @@ export default function Home() {
         <a href="#" aria-label="Inicio" className="mr-auto min-w-0"><Image src="/zntinel-logo-trimmed.png" alt="Zntinel" width={382} height={141} priority className="w-36 sm:w-[180px]" /></a>
         <div className="mr-2 hidden gap-[18px] font-medium text-slate-300 lg:flex min-[1121px]:mr-4 min-[1121px]:gap-7">
           <a className="hover:text-rose-400" href="#mision">Por qué Zntinel</a>
+          <Link className="hover:text-rose-400" href="/situacion">Situación regional</Link>
           <a className="hover:text-rose-400" href="#como-funciona">Cómo funciona</a>
           <a className="hover:text-rose-400" href="#seguimiento">Seguimiento</a>
           <a className="hover:text-rose-400" href="#preguntas">Preguntas</a>

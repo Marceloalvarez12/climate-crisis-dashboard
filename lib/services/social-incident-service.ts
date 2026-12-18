@@ -212,6 +212,15 @@ export async function ingestSocialPost(post: SocialPost, { dryRun = false }: Ing
       updated_at: now,
     })
 
+  if (post.trusted) {
+    try {
+      const { dispatchAlertNotificationsForIncidents } = await import("@/lib/services/alert-subscription-service")
+      await dispatchAlertNotificationsForIncidents([inserted])
+    } catch {
+      // El envío a suscriptores no interrumpe el registro del incidente.
+    }
+  }
+
   console.log(`[SocialIngest] ${TRIGGER_HASHTAG} → incidente "${location.nombre}" (${analysis.type}, ${analysis.confidence}% vía ${analyzer})`)
   return { ...base, status: "created", analyzer, analysis, incidentId: inserted.id, location: location.nombre }
 }

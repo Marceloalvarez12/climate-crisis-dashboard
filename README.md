@@ -23,7 +23,8 @@ Sin credenciales, las páginas ciudadanas pueden cargarse pero las operaciones q
 - / presenta Zntinel, el mapa y el seguimiento ciudadano. El globo usa puntos derivados de Natural Earth (world-atlas, 1:110m).
 - /panel: centro de control para perfiles activos.
 - /admin: solo administradores; control del agente, umbrales, conexiones, usuarios y recursos.
-- /mapa y /reportar permiten marcar el lugar, usar GPS o buscar una dirección sin registro, además de compartir vistas por WhatsApp/X e insertar el mapa en medios mediante `/mapa?embed=1` (con filtros opcionales `capa=enso`, `tipo`, `window`, `lat`/`lng`/`zoom` o enlace directo `?incidente=<id>`). POST /api/public/reportes guarda el incidente directamente en Neon y devuelve el ID de seguimiento. No requiere ZK, Stellar ni Arkiv.
+- /situacion: boletín público regional y por cuenca en vivo (alertas activas, personas afectadas, sensores El Niño · LatAm y feeds RSS 2.0 / JSON Feed por región o radio en `/api/public/feed`), pensado para prensa, municipios y defensa civil.
+- /mapa y /reportar permiten marcar el lugar, usar GPS o buscar una dirección sin registro, suscribirse a alertas automáticas por zona y radio (`/api/public/suscripciones` vía correo Resend o webhook HTTPS seguro, con baja en 1 clic en `/api/public/suscripciones/baja`), además de compartir vistas por WhatsApp/X e insertar el mapa en medios mediante `/mapa?embed=1` (con filtros opcionales `capa=enso`, `tipo`, `window`, `lat`/`lng`/`zoom` o enlace directo `?incidente=<id>`). POST /api/public/reportes guarda el incidente directamente en Neon y devuelve el ID de seguimiento. No requiere ZK, Stellar ni Arkiv.
 - /seguimiento/[id]: seguimiento público con ubicación aproximada, tarjeta OpenGraph dinámica (`1200×630`) y difusión directa, sin exponer contacto ni prueba completa.
 - /auditoria y /stellar-auditoria: consultas de comprobantes; una verificación local no implica una transacción blockchain.
 

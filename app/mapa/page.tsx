@@ -6,10 +6,11 @@ import Link from "next/link"
 import Image from "next/image"
 import useSWR from "swr"
 import useSWRInfinite from "swr/infinite"
-import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X, Waves, Globe2, Compass, Users, ChevronDown, Share2, Code2, Check, Copy } from "lucide-react"
+import { LocateFixed, MapPinPlus, Loader2, AlertTriangle, MapPin, ArrowUpRight, Search, X, Waves, Globe2, Compass, Users, ChevronDown, Share2, Code2, Check, Copy, BellRing } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { ShareAlertBar } from "@/components/shared/share-alert-bar"
+import { ZoneAlertModal } from "@/components/mapa/zone-alert-modal"
 import { PUBLIC_APP_URL, buildIncidentShareText, buildMapEmbedSnippet } from "@/lib/public-incident"
 import type { Incident } from "@/lib/types"
 import type { IncidentSortBy } from "@/lib/db"
@@ -113,6 +114,7 @@ export default function PublicMapPage() {
   const [sortBy, setSortBy] = useState<IncidentSortBy>("recent")
   const [isEmbed, setIsEmbed] = useState(false)
   const [showShareModal, setShowShareModal] = useState(false)
+  const [showAlertModal, setShowAlertModal] = useState(false)
   const [embedPreset, setEmbedPreset] = useState<"current" | "enso" | "flood">("current")
   const [copiedEmbed, setCopiedEmbed] = useState(false)
   const [origin, setOrigin] = useState(PUBLIC_APP_URL)
@@ -343,6 +345,14 @@ export default function PublicMapPage() {
               <Search className="size-4" />
               <span className="hidden min-[360px]:inline">Filtros</span>
               {query || typeFilter !== "all" || sourceFilter !== "all" || timeWindow !== "all" || sortBy !== "recent" ? " •" : ""}
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 shrink-0 border-rose-500/35 bg-rose-500/10 px-2.5 text-rose-200 hover:bg-rose-500/20 sm:px-3.5"
+              onClick={() => setShowAlertModal(true)}
+            >
+              <BellRing className="size-4" />
+              <span className="hidden md:inline">Alertas</span>
             </Button>
             <Button
               variant="outline"
@@ -602,14 +612,25 @@ export default function PublicMapPage() {
                       personasAfectadas: selected.affectedPeople,
                     })}
                   />
-                  <Link
-                    href={`/seguimiento/${selected.id}`}
-                    target={isEmbed ? "_blank" : undefined}
-                    rel={isEmbed ? "noopener noreferrer" : undefined}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:underline"
-                  >
-                    {isMyReport ? "Ver seguimiento de tu reporte" : "Seguimiento y tarjeta pública"} <ArrowUpRight className="h-3.5 w-3.5" />
-                  </Link>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Link
+                      href={`/seguimiento/${selected.id}`}
+                      target={isEmbed ? "_blank" : undefined}
+                      rel={isEmbed ? "noopener noreferrer" : undefined}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:underline"
+                    >
+                      {isMyReport ? "Ver seguimiento de tu reporte" : "Seguimiento y tarjeta"} <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                    {!isEmbed && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAlertModal(true)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-300 hover:underline"
+                      >
+                        <BellRing className="size-3.5" /> Alertas en esta zona
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
               <button type="button" aria-label="Cerrar detalle" onClick={() => { setSelectedId(null); setReportId(null) }} className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"><X className="h-4 w-4" /></button>
@@ -798,6 +819,28 @@ export default function PublicMapPage() {
           </div>
         </div>
       )}
+
+      <ZoneAlertModal
+        open={showAlertModal}
+        onClose={() => setShowAlertModal(false)}
+        initialZone={
+          selected
+            ? {
+                name: selected.location,
+                lat: selected.coordinates.lat,
+                lng: selected.coordinates.lng,
+                radiusKm: 50,
+              }
+            : point
+              ? {
+                  name: point.nombre || "Zona seleccionada en el mapa",
+                  lat: point.lat,
+                  lng: point.lng,
+                  radiusKm: 50,
+                }
+              : undefined
+        }
+      />
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db"
 import { IncidentService } from "@/lib/services/incident-service"
 import { getSystemConfig } from "@/lib/services/config-service"
 import { recordAgentEvent } from "@/lib/services/agent-event-service"
-import type { IncidentSeverity, IncidentType } from "@/lib/types"
+import type { DbIncident, IncidentSeverity, IncidentType } from "@/lib/types"
 
 export interface OfficialAlertCandidate {
   postId: string
@@ -495,6 +495,7 @@ export async function runOfficialIngest(
   let alreadyAttended = 0
   let skippedCapacity = 0
   const createdIds: string[] = []
+  const createdIncidents: DbIncident[] = []
 
   for (const item of selected) {
     const existing = await db.findIncidentByPostId(item.postId)
@@ -562,6 +563,16 @@ export async function runOfficialIngest(
     })
     created++
     createdIds.push(inserted.id)
+    createdIncidents.push(inserted)
+  }
+
+  if (createdIncidents.length > 0) {
+    try {
+      const { dispatchAlertNotificationsForIncidents } = await import("@/lib/services/alert-subscription-service")
+      await dispatchAlertNotificationsForIncidents(createdIncidents)
+    } catch {
+      // Fallos de envío saliente no abortan la ingesta oficial.
+    }
   }
 
   await recordAgentEvent(

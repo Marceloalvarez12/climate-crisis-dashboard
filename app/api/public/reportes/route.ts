@@ -50,6 +50,17 @@ export async function POST(request: Request) {
         mail = "failed"
       }
     }
+
+    try {
+      const { dispatchAlertNotificationsForIncidents } = await import("@/lib/services/alert-subscription-service")
+      await Promise.race([
+        dispatchAlertNotificationsForIncidents([incident]),
+        new Promise(resolve => setTimeout(resolve, 4000)),
+      ])
+    } catch {
+      // El despacho a suscriptores nunca bloquea el registro del reporte ciudadano.
+    }
+
     return apiSuccess({ incident: { id: incident.id }, mail }, 201)
   } catch {
     return apiError("No pudimos guardar el reporte. Volvé a intentarlo.", 503)

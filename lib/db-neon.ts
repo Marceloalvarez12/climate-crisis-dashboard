@@ -1,4 +1,4 @@
-import type { DataStore, IncidentSortBy, ListIncidentsOptions } from "./db"
+import type { AlertSubscription, DataStore, IncidentSortBy, ListIncidentsOptions } from "./db"
 import { getPool, transaction } from "./postgres"
 import { createAccount } from "./accounts"
 
@@ -133,4 +133,65 @@ export const neonDb: DataStore = {
   listAgentEvents: (limit = 40) => rows("SELECT * FROM agent_events ORDER BY created_at DESC LIMIT $1", [limit]),
   async recordAgentEvent(type, message, source) { await getPool().query("INSERT INTO agent_events(type,message,source) VALUES($1,$2,$3)", [type, message, source]) },
   async lastAgentScan() { return (await one<{ created_at: string }>("SELECT created_at FROM agent_events WHERE type='complete' AND source='Escaneo social' ORDER BY created_at DESC LIMIT 1"))?.created_at ?? null },
+  async createAlertSubscription(input) {
+    const row = await one<AlertSubscription>(
+      `INSERT INTO suscripciones_alertas
+        (nombre_zona, latitud, longitud, radio_km, severidad_minima, tipos, email, webhook_url, unsubscribe_token)
+       VALUES ($1, $2, $3, $4, $5, $6::text[], $7, $8, $9)
+       RETURNING *`,
+      [
+        input.nombre_zona,
+        input.latitud,
+        input.longitud,
+        input.radio_km,
+        input.severidad_minima,
+        input.tipos,
+        input.email,
+        input.webhook_url,
+        input.unsubscribe_token,
+      ],
+    )
+    if (!row) throw new Error("No se pudo registrar la suscripción")
+    return row
+  },
+  async countActiveSubscriptionsByTarget({ email, webhookUrl }) {
+    if (email && webhookUrl) {
+      const r = await one<{ total: number }>(
+        "SELECT count(*)::int AS total FROM suscripciones_alertas WHERE estado='activa' AND (email=$1 OR webhook_url=$2)",
+        [email, webhookUrl],
+      )
+      return r?.total ?? 0
+    }
+    if (email) {
+      const r = await one<{ total: number }>(
+        "SELECT count(*)::int AS total FROM suscripciones_alertas WHERE estado='activa' AND email=$1",
+        [email],
+      )
+      return r?.total ?? 0
+    }
+    if (webhookUrl) {
+      const r = await one<{ total: number }>(
+        "SELECT count(*)::int AS total FROM suscripciones_alertas WHERE estado='activa' AND webhook_url=$1",
+        [webhookUrl],
+      )
+      return r?.total ?? 0
+    }
+    return 0
+  },
+  listActiveAlertSubscriptions: () =>
+    rows<AlertSubscription>("SELECT * FROM suscripciones_alertas WHERE estado='activa' ORDER BY created_at DESC LIMIT 1000"),
+  async claimSubscriptionDelivery(subscriptionId, incidentId) {
+    const claimed = await one<{ incidente_id: string }>(
+      "INSERT INTO entregas_suscripcion(suscripcion_id, incidente_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING incidente_id",
+      [subscriptionId, incidentId],
+    )
+    if (!claimed) return false
+    await getPool().query("UPDATE suscripciones_alertas SET last_notified_at = now() WHERE id = $1", [subscriptionId])
+    return true
+  },
+  unsubscribeAlertByToken: token =>
+    one<AlertSubscription>(
+      "UPDATE suscripciones_alertas SET estado='baja' WHERE unsubscribe_token=$1 RETURNING *",
+      [token],
+    ),
 }

@@ -21,6 +21,22 @@ export interface Perfil {
 
 export type IncidentSortBy = "recent" | "severity" | "affected"
 
+export interface AlertSubscription {
+  id: string
+  nombre_zona: string
+  latitud: number
+  longitud: number
+  radio_km: number
+  severidad_minima: string
+  tipos: string[]
+  email: string | null
+  webhook_url: string | null
+  unsubscribe_token: string
+  estado: "activa" | "baja"
+  last_notified_at: string | null
+  created_at: string
+}
+
 export interface ListIncidentsOptions {
   estado?: string
   /** created_at >= sinceIso */
@@ -76,6 +92,15 @@ export interface DataStore {
   listAgentEvents(limit?: number): Promise<Array<{ id: string; type: string; message: string; source: string; created_at: string }>>
   recordAgentEvent(type: string, message: string, source: string): Promise<void>
   lastAgentScan(): Promise<string | null>
+
+  // ── Suscripciones públicas de alertas por zona ──────────────────────────
+  createAlertSubscription(
+    input: Omit<AlertSubscription, "id" | "estado" | "last_notified_at" | "created_at">,
+  ): Promise<AlertSubscription>
+  countActiveSubscriptionsByTarget(opts: { email?: string | null; webhookUrl?: string | null }): Promise<number>
+  listActiveAlertSubscriptions(): Promise<AlertSubscription[]>
+  claimSubscriptionDelivery(subscriptionId: string, incidentId: string): Promise<boolean>
+  unsubscribeAlertByToken(token: string): Promise<AlertSubscription | null>
 }
 
 export function hasDatabaseConfig(): boolean {

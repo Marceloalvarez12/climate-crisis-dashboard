@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
-import { readFile } from "node:fs/promises"
+import { readFile, readdir } from "node:fs/promises"
 import { randomBytes } from "node:crypto"
 import { PGlite } from "@electric-sql/pglite"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
@@ -13,7 +13,10 @@ let postgres: PGlite, server: PGLiteSocketServer
 let adminId: string, operatorId: string
 before(async () => {
   postgres = await PGlite.create()
-  await postgres.exec(await readFile(new URL("../migrations/001-neon.sql", import.meta.url), "utf8"))
+  const migDir = new URL("../migrations/", import.meta.url)
+  for (const file of (await readdir(migDir)).filter(f => f.endsWith(".sql")).sort()) {
+    await postgres.exec(await readFile(new URL(file, migDir), "utf8"))
+  }
   server = new PGLiteSocketServer({ db: postgres, port: 3342, host: "127.0.0.1", maxConnections: 5 })
   await server.start()
   process.env.DATABASE_URL = `postgresql://postgres:postgres@${server.getServerConn()}/postgres`
@@ -151,4 +154,92 @@ test("citizen reports persist directly and expose only approximate public locati
   const filteredSearch = await (await GET(new Request("http://localhost/api/public/incidentes?q=Piura"))).json()
   assert.equal(filteredSearch.total, 1)
   assert.equal(filteredSearch.incidents[0].ubicacion, "Piura Norte")
+})
+
+test("geographic alert subscriptions, RSS/JSON feeds and one-click unsubscribe work end-to-end with privacy", async () => {
+  const { POST: subscribe } = await import("../app/api/public/suscripciones/route")
+  const { GET: unsubscribeGet } = await import("../app/api/public/suscripciones/baja/route")
+  const { GET: getFeed } = await import("../app/api/public/feed/route")
+  const { dispatchAlertNotificationsForIncidents } = await import("../lib/services/alert-subscription-service")
+
+  // Rechaza webhooks inseguros (HTTP o IP privada/metadata)
+  const unsafeRes = await subscribe(
+    new Request("http://localhost/api/public/suscripciones", {
+      method: "POST",
+      body: JSON.stringify({
+        nombreZona: "Piura",
+        lat: -5.19,
+        lng: -80.63,
+        radioKm: 50,
+        webhookUrl: "http://169.254.169.254/latest/meta-data",
+      }),
+    }),
+  )
+  assert.equal(unsafeRes.status, 400)
+
+  // Crea suscripción válida por correo para Piura (radio 100 km, severidad alta+)
+  const subRes = await subscribe(
+    new Request("http://localhost/api/public/suscripciones", {
+      method: "POST",
+      body: JSON.stringify({
+        nombreZona: "Piura y Costa Norte",
+        lat: -5.19,
+        lng: -80.63,
+        radioKm: 100,
+        severidadMinima: "high",
+        email: "vecino.piura@example.test",
+      }),
+    }),
+  )
+  assert.equal(subRes.status, 201)
+  const subJson = await subRes.json()
+  assert.equal(subJson.subscribed, true)
+  assert.equal(subJson.subscription.nombre_zona, "Piura y Costa Norte")
+  assert.equal(JSON.stringify(subJson).includes("unsubscribe_token"), false)
+
+  const activeSubs = await db.listActiveAlertSubscriptions()
+  assert.equal(activeSubs.length, 1)
+  const subRow = activeSubs[0]
+
+  // Incidente dentro del radio hace match exactamente una vez (idempotente)
+  const nowIso = new Date().toISOString()
+  const piuraFlood = await db.insertIncident({
+    tipo: "flood",
+    severidad: "critical",
+    ubicacion: "Desborde Río Piura",
+    latitud: -5.21,
+    longitud: -80.62,
+    personas_afectadas: 450,
+    fuente: "social",
+    fuente_detalles: { validated: true, official_feed: true },
+    estado: "activo",
+    created_at: nowIso,
+    updated_at: nowIso,
+  })
+
+  const firstDispatch = await dispatchAlertNotificationsForIncidents([piuraFlood])
+  assert.equal(firstDispatch.matched, 1)
+  const duplicateDispatch = await dispatchAlertNotificationsForIncidents([piuraFlood])
+  assert.equal(duplicateDispatch.matched, 0)
+
+  // Feed RSS y JSON regional filtran por corredor y nunca exponen direcciones ciudadanas privadas ni simulados
+  const rssRes = await getFeed(new Request("http://localhost/api/public/feed?region=costa-norte-peru&format=rss"))
+  assert.equal(rssRes.status, 200)
+  const rssText = await rssRes.text()
+  assert.match(rssText, /Desborde Río Piura/)
+  assert.doesNotMatch(rssText, /Simulado oculto|Dirección privada/)
+
+  const jsonFeedRes = await getFeed(new Request("http://localhost/api/public/feed?lat=-5.19&lng=-80.63&km=50&format=json"))
+  assert.equal(jsonFeedRes.status, 200)
+  const jsonFeed = await jsonFeedRes.json()
+  assert.ok(jsonFeed.total_incidents >= 2)
+  assert.doesNotMatch(JSON.stringify(jsonFeed), /Simulado oculto|Dirección privada/)
+
+  // Baja en 1 clic desactiva la suscripción
+  const unsubRes = await unsubscribeGet(
+    new Request(`http://localhost/api/public/suscripciones/baja?token=${encodeURIComponent(subRow.unsubscribe_token)}`),
+  )
+  assert.equal(unsubRes.status, 200)
+  assert.match(await unsubRes.text(), /Suscripción cancelada/)
+  assert.equal((await db.listActiveAlertSubscriptions()).length, 0)
 })

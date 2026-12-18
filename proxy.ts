@@ -42,6 +42,10 @@ export async function proxy(request: NextRequest) {
       const quota = await checkRateLimit(`report:${ip}`, CONFIG.RATE_LIMIT.MAX_REPORTS, CONFIG.RATE_LIMIT.REPORT_WINDOW_MS)
       if (!quota.allowed) return rejectQuota(quota)
     }
+    if (request.method === "POST" && pathname.replace(/\/+$/, "") === "/api/public/suscripciones") {
+      const quota = await checkRateLimit(`subscribe:${ip}`, 5, CONFIG.RATE_LIMIT.REPORT_WINDOW_MS)
+      if (!quota.allowed) return rejectQuota(quota)
+    }
     if (request.method === "POST" && pathname === "/api/incidentes/zk-verify") {
       const quota = await checkRateLimit(`zk-verify:${ip}`, CONFIG.RATE_LIMIT.MAX_ZK_VERIFICATIONS)
       if (!quota.allowed) return rejectQuota(quota)
